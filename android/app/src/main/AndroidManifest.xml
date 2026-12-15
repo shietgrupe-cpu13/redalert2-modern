@@ -55,16 +55,23 @@
             android:exported="false"
             android:grantUriPermissions="true" />
 
-        <!-- The launcher: Play and the Controls section, before the game starts. -->
+        <!-- The launcher: Play and the Controls section, before the game starts. Portrait (PLAN1
+             U1); the game activity below stays landscape. -->
         <activity android:name="io.github.ra2native.RA2.LauncherActivity"
             android:label="@string/app_name"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="portrait"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The command rail editor (Mobile only, PLAN1 U4): portrait, like the launcher. -->
+        <activity android:name="io.github.ra2native.RA2.RailEditorActivity"
+            android:label="@string/app_name"
+            android:screenOrientation="portrait"
+            android:exported="false" />
 
         <activity android:name="io.github.ra2native.RA2.RA2Activity"
             android:label="@string/app_name"

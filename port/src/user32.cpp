@@ -200,7 +200,15 @@ HWND CreateWindowExA(DWORD exstyle, const char *cls, const char *title, DWORD st
 {
     Window *wnd = new Window;
     wnd->kind = H_WINDOW;
-    wnd->cls = cls ? cls : "";
+    // Windows finds a class by name without case and GetClassNameA returns the registered
+    // (or predefined) spelling: the game creates the scrollbar as "Scrollbar" and later
+    // compares the name with "ScrollBar" (OwnerDraw::InitializeCtrl), so the window must
+    // keep the canonical name.
+    std::string class_name = cls ? cls : "";
+    for (auto const &entry : classes)
+        if (!strcasecmp(entry.first.c_str(), class_name.c_str())) { class_name = entry.first; break; }
+    if (class_name == "Scrollbar" || class_name == "scrollbar") class_name = "ScrollBar";
+    wnd->cls = class_name;
     wnd->title = title ? title : "";
     wnd->style = (LONG)style;
     wnd->exstyle = (LONG)exstyle;

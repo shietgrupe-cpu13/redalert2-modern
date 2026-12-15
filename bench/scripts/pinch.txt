@@ -1,0 +1,30 @@
+# A two-finger pinch with a moving midpoint (tests/zoom_input.py's pinch, repeated
+# by make-scripts.ps1). The pinch starts on the second frame.
+100 tdown 350 300 1
+100 tdown 450 300 2
+101 tmove 344 300 1
+101 tmove 456 300 2
+102 tmove 338 300 1
+102 tmove 462 300 2
+103 tmove 332 300 1
+103 tmove 468 300 2
+104 tmove 326 300 1
+104 tmove 474 300 2
+105 tmove 320 300 1
+105 tmove 480 300 2
+106 tmove 314 300 1
+106 tmove 486 300 2
+111 tmove 318 300 1
+111 tmove 482 300 2
+112 tmove 322 300 1
+112 tmove 478 300 2
+113 tmove 326 300 1
+113 tmove 474 300 2
+114 tmove 330 300 1
+114 tmove 470 300 2
+115 tmove 334 300 1
+115 tmove 466 300 2
+116 tmove 338 300 1
+116 tmove 462 300 2
+118 tup 338 300 1
+118 tup 462 300 2

@@ -79,11 +79,45 @@ public class RA2Activity extends SDLActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        applyTestEnvironment(getIntent());
         super.onCreate(savedInstanceState);
         instance = this;
         SessionLog.i(this, "game activity: onCreate (the native libraries are loaded)");
         // After a crash: offer to export the last session's log and crash records.
         Diagnostics.promptIfCrashed(this);
+    }
+
+    /**
+     * Test scaffolding, inert in an ordinary launch: adb can pass the native harness's
+     * environment (the input script, a step-server replay, a forced scenario end) as one
+     * "ra2_env" extra of NAME=VALUE entries, before the native library loads. Only
+     * RA2_NATIVE_* names are accepted. Example:
+     * adb shell am start -n io.github.ra2native.RA2/.RA2Activity \
+     *     --es ra2_env "RA2_NATIVE_INPUT_SCRIPT=/sdcard/Documents/Ra2Native/test.txt"
+     */
+    private static void applyTestEnvironment(Intent intent) {
+        String spec = intent != null ? intent.getStringExtra("ra2_env") : null;
+        if (spec == null || spec.isEmpty()) {
+            return;
+        }
+        for (String entry : spec.split("[;\n]")) {
+            int eq = entry.indexOf('=');
+            if (eq <= 0) {
+                continue;
+            }
+            String name = entry.substring(0, eq).trim();
+            String value = entry.substring(eq + 1);
+            if (!name.startsWith("RA2_NATIVE_")) {
+                Log.w(TAG, "the test environment: " + name + " is not a RA2_NATIVE_ variable: not set");
+                continue;
+            }
+            try {
+                android.system.Os.setenv(name, value, true);
+                Log.i(TAG, "test environment: " + name + "=" + value);
+            } catch (Exception e) {
+                Log.w(TAG, "cannot set " + name, e);
+            }
+        }
     }
 
     @Override

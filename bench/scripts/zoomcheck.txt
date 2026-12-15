@@ -1,0 +1,13 @@
+# Zoom anchor and mapping checks in a skirmish: a mapcheck at 1x, after a zoom
+# in (1.37x), a zoom out (0.75x), a larger zoom (2.0x) and the minimum (0.5x).
+# The zoom lines carry the anchor error; mapcheck reports the round-trip error.
+60 mapcheck
+80 zoom 1.37 400 300
+90 mapcheck
+110 zoom 0.75 200 200
+120 mapcheck
+140 zoom 2.0 500 400
+150 mapcheck
+170 zoom 0.5 300 300
+180 mapcheck
+200 quit

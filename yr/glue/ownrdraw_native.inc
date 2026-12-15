@@ -135,8 +135,14 @@ unsigned short YR_Hicolor(unsigned color)
 // (OwnerDraw::ResetControlDrawModeAndTimerProc, YR 0x0060A5B0, and FUN_0060B950, YR 0x0060B950, the drafts from
 // gamemd.exe's code, retired by lane P90: both matched upstream at 5d9f1c00, whose helpers return the static's drawer
 // and shape as pointers. The declarations below are the ones the drafts further down still use.)
+// The asm label is the Mach-O spelling of the C++ name (two leading underscores); ELF has one.
+#if defined(__ELF__)
+ConvertClass *YR_FUN_0072E280(void) __asm__("_Z12FUN_0072E280v");
+ConvertClass *YR_FUN_0072D450(void) __asm__("_Z12FUN_0072D450v");
+#else
 ConvertClass *YR_FUN_0072E280(void) __asm__("__Z12FUN_0072E280v");
 ConvertClass *YR_FUN_0072D450(void) __asm__("__Z12FUN_0072D450v");
+#endif
 namespace Drawing { extern int RenderWidth; }
 extern int DAT_007F5BE4;
 

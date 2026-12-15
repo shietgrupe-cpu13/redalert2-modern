@@ -4,16 +4,15 @@
 // same owner), adapted to this host's Output callbacks: the recogniser is pure C++,
 // no SDL, so it is unit-tested on a host (tests/touch_gestures_test.cpp).
 //
-//   tap                         left click
+//   tap                         left click (at the lift point)
 //   one-finger drag             pan (the map follows the finger); over the sidebar a
 //                               wheel scroll instead
-//   hold 450 ms, then drag      band box (left button held from the hold point)
-//   hold 450 ms, then lift      right click (never a deselect: marked as a hold)
-//   drag after 250 ms           band box at once (selection hold; BOX mode skips it)
-//   two-finger drag             pan
+//   hold 250 ms, then drag      band box (left button held from the down point)
+//   hold 450 ms, then lift      right click (never a deselect)
+//   two-finger drag             pan (taking over a band releases its button first)
 //   two-finger pinch            zoom (when the host turns pinch on)
 //   two-finger tap             right click (both fingers down together, short, no travel)
-//   three-finger tap            ignored by the port (the reference toggles its perf overlay)
+//   three-finger tap            ignored by the port (the host toggles its perf overlay)
 //
 // A second tap after the first finger lifted starts a new gesture: it is never
 // merged into a two-finger tap (the reference's rule; the old layer waited 100 ms and
@@ -41,7 +40,7 @@ bool menu_mode = false;               // a menu (not the battlefield) is shown: 
 constexpr float kTwoFingerMaxPx = 350.0f;
 void (*haptic)(int milliseconds) = nullptr;   // set_haptic: the host's feedback, if any
 
-enum class State { Idle, Pending, Panning, Held, BandDrag, WaitUp, TwoFinger };
+enum class State { Idle, Pending, Armed, Panning, Held, BandDrag, WaitUp, TwoFinger };
 
 State st = State::Idle;
 int64_t id0 = -1, id1 = -1;
@@ -52,7 +51,9 @@ uint64_t t0 = 0;
 float mid_x = 0, mid_y = 0;             // two-finger centroid (last emitted)
 float travel = 0;                      // two-finger centroid travel
 double span0 = 0;
-bool pinching = false;
+// The two-finger gesture's decided mode (PLAN1 ZOOM-02): a pan or a pinch, once chosen.
+enum class TwoMode { Pending, Pan, Pinch };
+TwoMode two_mode = TwoMode::Pending;
 bool moved0 = false, moved1 = false;
 uint64_t t2 = 0;
 bool three = false;
@@ -60,6 +61,9 @@ bool two_tap_candidate = false;
 bool pan_region_drag = false;
 int up_left = 0;
 bool team_done = false;                // the hold on a team button already acted
+bool suppress_click = false;           // the re-anchored survivor of a two-finger gesture
+uint64_t last_menu_click_ms = 0;       // the last left click a menu took (click-through guard)
+float last_menu_click_x = 0, last_menu_click_y = 0;
 
 int screen_w = 800, screen_h = 600, sidebar_x = 0;
 bool pinch_on = false;
@@ -125,10 +129,25 @@ void emit_click(Output const &out, float x, float y, int button)
                 (unsigned long long)(last_event_ms - generation_ms));
         return;
     }
+    // Spam tapping in a menu: a tap at the same spot a moment after a click may land on a
+    // button of the screen that click opened, at the same place (the generation guard
+    // above only covers the first 350 ms). A tap elsewhere is untouched.
+    if (menu_mode && button == 0 && last_menu_click_ms
+        && last_event_ms - last_menu_click_ms < 300
+        && fabsf(x - last_menu_click_x) <= 8 && fabsf(y - last_menu_click_y) <= 8) {
+        fprintf(stderr, "touch: click dropped (the same spot %llu ms after the last menu click)\n",
+                (unsigned long long)(last_event_ms - last_menu_click_ms));
+        return;
+    }
     edge(x, y);
     out.move(x, y);
     out.button(button, true, x, y);
     out.button(button, false, x, y);
+    if (menu_mode && button == 0) {
+        last_menu_click_ms = last_event_ms;
+        last_menu_click_x = x;
+        last_menu_click_y = y;
+    }
 }
 
 // The map follows the finger(s): the view moves the other way (out.pan). A pan that
@@ -167,7 +186,7 @@ void start_two(int64_t id, float x, float y, uint64_t t)
     mid_y = (cy + y1) / 2;
     travel = 0;
     span0 = hypot((double)(cx - x1), (double)(cy - y1));
-    pinching = false;
+    two_mode = TwoMode::Pending;
     moved0 = moved1 = false;
     t2 = t;
     three = false;
@@ -175,9 +194,17 @@ void start_two(int64_t id, float x, float y, uint64_t t)
 
 void tick_state(uint64_t now)
 {
-    if (st == State::Pending && !menu_mode && now - t0 >= (uint64_t)cfg.hold_ms) {
+    if (menu_mode) return;   // the menus: a slow tap is still a tap
+    // Two separate thresholds (PLAN1 U2): at selection_hold_ms a drag becomes the
+    // band box; at hold_ms a stationary release becomes the right click.
+    if ((st == State::Pending || st == State::Armed) && now - t0 >= (uint64_t)cfg.hold_ms) {
         st = State::Held;
         if (haptic) haptic(20);   // the hold fired
+        return;
+    }
+    if (st == State::Pending && now - t0 >= (uint64_t)cfg.selection_hold_ms) {
+        st = State::Armed;
+        if (haptic) haptic(10);
     }
 }
 
@@ -248,6 +275,7 @@ void finger_down(uint64_t id, float x, float y, uint64_t t, Output const &out)
         up_left = 0;
         three = false;
         team_done = false;
+        suppress_click = false;
         id0 = (int64_t)id;
         x0 = cx = px = x;
         y0 = cy = py = y;
@@ -264,7 +292,18 @@ void finger_down(uint64_t id, float x, float y, uint64_t t, Output const &out)
         out.move(ex, ey);
         return;
     }
+    case State::BandDrag:
+        // A second finger takes over for a two-finger pan: the band's left button is
+        // released first (the reference's rule).
+        {
+            float ex = cx, ey = cy;
+            edge(ex, ey);
+            out.button(0, false, ex, ey);
+        }
+        start_two((int64_t)id, x, y, t);
+        return;
     case State::Pending:
+    case State::Armed:
     case State::Held:
     case State::Panning:
         // A second finger while the first is still down: a two-finger gesture (a
@@ -292,22 +331,29 @@ void finger_move(uint64_t id, float x, float y, uint64_t t, Output const &out)
         const float mx = (cx + x1) / 2, my = (cy + y1) / 2;
         const float dx = mx - mid_x, dy = my - mid_y;
         const double span = hypot((double)(cx - x1), (double)(cy - y1));
-        // Pinch zoom, smooth: the first step starts the pinch without replaying the
-        // accumulated span (no jump), every later step is the ratio since the last one,
-        // anchored at the fingers' current middle.
-        if (!pinching) {
-            if (pinch_on && !three && span0 > 0 && span > 0 && fabs(span - span0) > cfg.slop) {
-                pinching = true;
-                span0 = span;
-                two_tap_candidate = false;
-            }
-        } else if (span > 0 && span0 > 0 && span != span0) {
-            out.zoom((float)(span / span0), (w1x + w2x) / 2, (w1y + w2y) / 2);
+        // An explicit mode with hysteresis (PLAN1 ZOOM-02): the event that first crosses
+        // the pinch threshold neither pans nor zooms (no replay of the accumulated span);
+        // every later pinch step is the ratio since the last one, anchored at the fingers'
+        // current middle. Once panning, only a clear span change switches to pinch.
+        if (two_mode != TwoMode::Pinch && pinch_on && !three && span0 > 0 && span > 0
+            && fabs(span - span0) > (two_mode == TwoMode::Pan ? 2 * cfg.slop : cfg.slop)) {
+            two_mode = TwoMode::Pinch;
             span0 = span;
+            two_tap_candidate = false;
             mid_x = mx;
             mid_y = my;
             return;
         }
+        if (two_mode == TwoMode::Pinch) {
+            if (span > 0 && span0 > 0 && span != span0) {
+                out.zoom((float)(span / span0), (w1x + w2x) / 2, (w1y + w2y) / 2);
+                span0 = span;
+            }
+            mid_x = mx;
+            mid_y = my;
+            return;
+        }
+        if (two_mode == TwoMode::Pending && (fabs(dx) > cfg.slop || fabs(dy) > cfg.slop)) two_mode = TwoMode::Pan;
         moved0 = moved1 = false;
         if (dx != 0 || dy != 0) {
             emit_pan(out, dx, dy, mx, my);
@@ -321,8 +367,17 @@ void finger_move(uint64_t id, float x, float y, uint64_t t, Output const &out)
     cx = x;
     cy = y;
     const bool beyond = fabs(x - x0) > cfg.slop || fabs(y - y0) > cfg.slop;
-    if (st == State::Pending && beyond && !pan_region_drag && t - t0 >= (uint64_t)cfg.selection_hold_ms) {
-        // A drag after the selection hold: band box from the start point.
+    if (st == State::Pending && !beyond) {
+        // The pointer follows the finger inside the threshold (the reference's rule): the
+        // dead zone otherwise freezes the visible pointer for up to slop pixels.
+        float ex = x, ey = y;
+        edge(ex, ey);
+        out.move(ex, ey);
+        return;
+    }
+    if (st == State::Armed && beyond) {
+        // Held still past the selection threshold, then dragged: the band box starts at
+        // the original down point (PLAN1 U2).
         st = State::BandDrag;
         edge(x0, y0);
         out.move(x0, y0);
@@ -331,6 +386,8 @@ void finger_move(uint64_t id, float x, float y, uint64_t t, Output const &out)
         return;
     }
     if (st == State::Pending && beyond) {
+        // One finger pans the map (the user's model: pan with one finger, pinch to zoom);
+        // over the sidebar it scrolls the list. The select box starts from a hold (below).
         st = State::Panning;
         emit_pan(out, x - px, y - py, x, y);
         px = x;
@@ -363,6 +420,7 @@ void finger_cancel(uint64_t id, float x, float y, uint64_t t, Output const &out)
     remove_finger((int64_t)id);
     switch (st) {
     case State::Pending:
+    case State::Armed:
     case State::Panning:
     case State::Held:
         if ((int64_t)id == id0) st = State::Idle;
@@ -400,8 +458,15 @@ void finger_up(uint64_t id, float x, float y, uint64_t t, Output const &out)
     remove_finger((int64_t)id);
     switch (st) {
     case State::Pending:
+    case State::Armed:
         if ((int64_t)id != id0) return;
-        emit_click(out, x0, y0, 0);   // tap: left click at once
+        if (suppress_click) {
+            // The survivor of a two-finger gesture: its lift is not a tap.
+            suppress_click = false;
+            st = State::Idle;
+            return;
+        }
+        emit_click(out, x, y, 0);   // tap: left click at the lift point (the reference's rule)
         st = State::Idle;
         return;
     case State::Panning:
@@ -417,6 +482,7 @@ void finger_up(uint64_t id, float x, float y, uint64_t t, Output const &out)
     case State::Held:
         if ((int64_t)id != id0) return;
         if (!team_done) {
+            // A hold that never dragged is a right click (a hold that dragged became the band).
             fprintf(stderr, "touch: hold released: right click\n");
             emit_click(out, x0, y0, 1);
         }
@@ -438,8 +504,9 @@ void finger_up(uint64_t id, float x, float y, uint64_t t, Output const &out)
             return;
         }
         if ((int64_t)id != id0 && (int64_t)id != id1) return;
-        // Two-finger tap (short, no travel): right click at the first finger.
-        if (two_tap_candidate && travel <= cfg.slop && t - t2 <= (uint64_t)cfg.two_finger_tap_ms) {
+        // Two-finger tap (short, no travel): right click at the first finger. Not in a
+        // menu: there the second finger is never a click (the reference's rule).
+        if (!menu_mode && two_tap_candidate && travel <= cfg.slop && t - t2 <= (uint64_t)cfg.two_finger_tap_ms) {
             if (cfg.two_finger_tap_clicks) {
                 fprintf(stderr, "touch: two-finger tap: right click\n");
                 if (haptic) haptic(10);
@@ -448,8 +515,19 @@ void finger_up(uint64_t id, float x, float y, uint64_t t, Output const &out)
                 fprintf(stderr, "touch: two-finger tap (no action: the setting)\n");
             }
         }
-        st = State::WaitUp;   // wait for the other finger without re-entering a one-finger state
-        id0 = (int64_t)id == id0 ? id1 : id0;
+        // The survivor is re-anchored as a fresh one-finger touch (its lift is not a
+        // tap), as the reference does, instead of swallowing both lifts.
+        if ((int64_t)id == id0) {
+            id0 = id1;
+            x0 = cx = x1;
+            y0 = cy = y1;
+        }
+        id1 = -1;
+        px = x0;
+        py = y0;
+        t0 = t;
+        suppress_click = true;
+        st = State::Pending;
         return;
     }
     default:

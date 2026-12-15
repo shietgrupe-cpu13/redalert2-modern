@@ -87,7 +87,7 @@ endif()
 
 # The SDL host (platform/sdl): window, input, touch, the app's setup and the Enhancements page, in its game mode
 # (RA2_NATIVE_GAME: the players' app mode, which asks for the user's game folder on first start).
-set(ra2_host_sources platform/sdl/main.cpp platform/sdl/host.cpp platform/sdl/touch.cpp platform/sdl/enhancements.cpp
+set(ra2_host_sources platform/sdl/main.cpp platform/sdl/host.cpp platform/sdl/touch.cpp platform/sdl/command_rail.cpp platform/sdl/enhancements.cpp
     platform/sdl/mod_import.cpp)
 if(APPLE)
   list(APPEND ra2_host_sources platform/sdl/host_apple.mm)

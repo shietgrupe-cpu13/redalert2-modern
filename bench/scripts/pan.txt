@@ -1,0 +1,19 @@
+# One-finger pans during a skirmish (game pixels), a drag every 60 frames.
+# make-scripts.ps1 repeats this for a longer measured run.
+100 tdown 500 400 1
+102 tmove 480 400 1
+104 tmove 460 400 1
+106 tmove 440 400 1
+108 tmove 420 400 1
+110 tup 420 400 1
+160 tdown 400 400 1
+162 tmove 420 400 1
+164 tmove 440 400 1
+166 tmove 460 400 1
+168 tmove 480 400 1
+170 tup 480 400 1
+220 tdown 500 420 1
+222 tmove 500 400 1
+224 tmove 500 380 1
+226 tmove 500 360 1
+230 tup 500 360 1

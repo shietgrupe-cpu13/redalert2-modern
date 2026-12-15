@@ -386,6 +386,12 @@ int main(int argc, char **argv)
         if (strncmp(argv[i], "--mod=", 6) && strncmp(argv[i], "--after-pid=", 12)) restart_args.push_back(argv[i]);
 #endif
     }
+    // The same harness switches from the environment (Android: am cannot pass argv; the
+    // RA2_NATIVE_* test variables are set before the native library loads).
+    if (!skirmish) if (char const *s = getenv("RA2_NATIVE_SKIRMISH")) skirmish = s;
+    if (!play) if (char const *p = getenv("RA2_NATIVE_PLAY")) play = p;
+    if (!run_to) if (char const *r = getenv("RA2_NATIVE_RUN_TO")) run_to = r;
+    if (char const *n = getenv("RA2_NATIVE_SKIRMISH_FRAMES")) skirmish_frames = atoi(n);
 #ifdef RA2_APP_MODE
     bool app_mode = app_flag || (app::in_bundle() && !run_to && !skirmish && !smoke);
     if (app_mode && (run_to || skirmish || smoke)) { fprintf(stderr, "--app is the interactive game: not with --run-to, --skirmish or --smoke-test\n"); return 64; }

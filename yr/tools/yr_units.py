@@ -124,9 +124,25 @@ def member_alias_text(rows):
     if not rows:
         return ''
     def lines(column):
-        return ''.join('__asm__(".globl %s\\n%s = %s + %s");   // %s = %s.%s (0x%s)\n' % (
-            r['symbol'], r['symbol'], r['owner_symbol'], r[column], r['name'], r['owner'],
-            re.sub(r'base:[^.]*\.', '', r['member']), r['address'][2:]) for r in rows)
+        # member_aliases.tsv is spelled for Mach-O: a C name gets one leading underscore and
+        # a C++ name two. ELF adds none, so on ELF both the alias name and its owner drop the
+        # extra one (the COFF build's coff_asm_labels.py does the same for Windows). Without
+        # this the alias never binds and the global keeps a separate zero object.
+        def variant(elf):
+            out = []
+            for r in rows:
+                symbol, owner = r['symbol'], r['owner_symbol']
+                if elf:
+                    symbol = symbol[1:] if symbol.startswith('_') else symbol
+                    # A C name has one extra underscore in the Mach-O spelling, a C++ name two;
+                    # ELF has neither, so exactly one is dropped from both kinds.
+                    owner = owner[1:] if owner.startswith('_') else owner
+                out.append('__asm__(".globl %s\\n%s = %s + %s");   // %s = %s.%s (0x%s)\n' % (
+                    symbol, symbol, owner, r[column], r['name'], r['owner'],
+                    re.sub(r'base:[^.]*\.', '', r['member']), r['address'][2:]))
+            return ''.join(out)
+        return ('#if defined(__ELF__)\n' + variant(True)
+                + '#else\n' + variant(False) + '#endif\n')
     return ('\n// NATIVE (lane Y15): gamemd.exe globals that are members of this unit\'s objects\n'
             '// (yr/data/member_aliases.tsv, yr_member_aliases.py): one storage, as in gamemd.exe.\n'
             '#if defined(__x86_64__)\n' + lines('offset_win64') + '#else\n' + lines('offset_arm64') + '#endif\n')

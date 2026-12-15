@@ -157,14 +157,17 @@ const Row *find_row(const std::string &key)
 const std::string &default_value(const Row &r)
 {
 #if defined(TARGET_OS_IOS) && TARGET_OS_IOS
+    // Pinch zoom starts on in the iPhone/iPad app (the user, 2026-11-24 via the owner); the
+    // Android launcher's default is the same value it always had. The Original preset still
+    // turns it off; the Mac and Windows keep off.
     static const std::string on = "on";
     if (std::string(r.key) == "zoomgestures") return on;
 #endif
 #if defined(__ANDROID__)
-    // A new Android install starts with the Hybrid touch scheme; a stored choice
-    // still wins (only rows with no saved value use the default).
-    static const std::string hybrid = "hybrid";
-    if (std::string(r.key) == "controls") return hybrid;
+    // A new Android install starts with the Mobile touch profile (PLAN1 U1); a stored
+    // choice still wins (only rows with no saved value use the default).
+    static const std::string mobile = "mobile";
+    if (std::string(r.key) == "controls") return mobile;
 #endif
     return r.values[0];
 }

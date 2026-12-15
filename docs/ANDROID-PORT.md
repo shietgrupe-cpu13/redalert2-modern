@@ -57,14 +57,24 @@ The Enhancements page (Options -> Enhancements) is the controls configuration; i
 settings live in the one settings file the native engine reads, so the page and the
 game cannot disagree.
 
-Control scheme (Classic is the original mouse, Modern is left-select/right-order):
+The launcher (portrait) shows the two control profiles, Mobile and PC, and the
+command rail editor; the Enhancements page (Options -> Enhancements) keeps the
+detailed rows. Both read and write the one settings file the native engine reads,
+so the screens and the game cannot disagree.
 
-| Scheme | For | Behaviour |
+The Mobile/PC profile (the launcher; PLAN1 U1) is a view of the existing control
+scheme (Classic is the original mouse, Modern is left-select/right-order, Mobile
+and Hybrid are the touch schemes):
+
+| Profile | Stored scheme | Behaviour |
 | --- | --- | --- |
-| Classic | mouse | the original's clicks; a touch tap across player-controlled houses selects |
-| Modern | mouse | left selects, right orders, right drag scrolls; double-click type select |
-| Mobile | touch | one tap is the original left click (select a unit, move on ground, attack an enemy); a second tap on the selected deployable unit deploys or undeploys it; a second tap that cannot deploy does nothing; no double-tap type select |
-| Hybrid | touch, the default of a new Android install | Mobile's tap-again deployment first, then double-tap type select for units whose type cannot deploy |
+| Mobile (the fresh-install default) | mobile or hybrid | touch input, no pointer: the SDL cursor and the game's own cursor are hidden, the touch controls and the command rail are shown |
+| PC | classic or modern | standard mouse and keyboard, the pointer and the game's cursor shown, no touch rail |
+
+Existing saved values keep their meaning: classic/modern show as PC, mobile/hybrid
+as Mobile. Choosing PC writes classic (the original desktop rules) unless the saved
+value is already classic or modern; choosing Mobile writes mobile. Mobile is the
+default of a new Android install.
 
 Deployment goes through the game's own command (`Command_Deploy`, the D key's: MCVs, GIs,
 Siege Choppers, Desolators and mod-defined units by their real rules), never by editing
@@ -75,21 +85,32 @@ existing Zoom gestures row. Rows apply to the next touch (the gesture layer read
 per event) and are saved on Accept.
 
 The gesture recogniser (platform/sdl/touch.cpp) is RA2AndroidPort-private's
-TouchGestures, adapted: one tap is one click (a second tap after the first finger
-lifted is a new gesture, never a two-finger tap), a two-finger tap needs both fingers
-down together, hold-then-lift is a right click, hold-then-drag is a band box, a drag
-after the selection hold is a band box, two fingers pan, pinch zooms, a swipe over the
-sidebar wheels, and a new dialog drops the gesture begun in the old one (no
-click-through between menus). tests/touch_gestures_test.cpp covers these on a host,
-including the double-tap and dialog-scoping regressions.
+TouchGestures, adapted to the reference's model: one finger drags the map (a swipe over
+the sidebar wheels its list); a finger held still for 250 ms arms the band box, and a
+drag from then on selects from the down point; a stationary hold released after 450 ms
+is a right click, released before it is a tap; a tap clicks where the finger lifts; two
+fingers pan, a pinch zooms (an explicit pinch/pan mode with hysteresis), and a
+two-finger tap is the configured right click (never in a menu); a second finger takes
+over a band box (releasing it) and the surviving finger continues without a phantom
+click; a new dialog drops the gesture begun in the old one and a menu ignores a tap at
+the same spot within 300 ms of the last click (no click-through).
+tests/touch_gestures_test.cpp covers these on a host, including the 249/250/251 and
+449/450/451 ms boundaries, the double-tap and dialog-scoping regressions.
+
+In play the SKEYS command rail (platform/sdl/command_rail.cpp, host.cpp) replaces the
+fixed toggle column: a fixed-width column of shortcuts (Fire, Move, Add, A-Move,
+Deploy, Guard, C1-C10, Keys, Esc) whose order, visibility, tile zoom, colour and
+opacity are edited in the launcher's rail editor and stored as the enh_rail value of
+the same settings file; the grip drags it, a grip tap collapses it, the body scrolls,
+and a tile tap dispatches. The rail is hit-tested before the battlefield gestures and
+never follows a battlefield zoom.
 
 Verified on the device (POCO X7 Pro, Android 17, arm64): the app starts with the game
 folder read in place, its data in Documents/Ra2Native (Game, Logs, Mods, settings,
-in_place), the fresh install logs "controls hybrid", and the main menu shows and
-settles its dialogs with the new gesture engine. Not yet verified on a device: the
-tap-again deployment in a running skirmish, the Enhancements page itself, and the
-Mobile scheme; their decision rules are the host-tested controls matrix, and the
-deployment call is the game's own Command_Deploy.
+in_place), the main menu shows and settles its dialogs, and taps in the YR menu run
+without a trap or a crash. Not yet verified on a device: the portrait launcher, the
+PC profile's cursor and mouse/keyboard, the gesture timing boundaries, rail
+interaction, tap-again deployment in a running skirmish, and the Enhancements page.
 
 ## Milestones and evidence
 

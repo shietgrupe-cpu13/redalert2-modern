@@ -2009,6 +2009,72 @@
    "old": "\tshort * buffer = (short *)Lock();\n\n\tshort * bottom_right = &buffer[pitch * bottom + point.X + pt.X];",
    "new": "\tshort * buffer = (short *)Lock();\n\tif (buffer == NULL) {\n\t\treturn(false);\n\t}\n\n\tshort * bottom_right = &buffer[pitch * bottom + point.X + pt.X];",
    "why": "The port: DSurface::Lock returns NULL when the window is not in focus (Restore_Surface's !WindowedMode && !GameInFocus check), and the port keeps rendering the menu while unfocused, so Draw_Ellipse wrote through NULL (device SIGSEGV, fault address 0x13689e). On Windows the game never draws while unfocused, so the original has no check; Put_Pixel checks its lock, and Draw_Ellipse returns Unlock()'s result, so false is the failure result the function already has."
+  },
+  {
+   "file": "hdr/msanim.h",
+   "old": "MSTextLayout(char const * text, int width);",
+   "new": "MSTextLayout(char const * text, Surface * surface);",
+   "why": "The original's MSTextLayout is BinkHandle (0x004326C0 is BinkHandle::BinkHandle(char const*, Surface*), bfiofile2.cpp) and every caller passes AlternateSurface; int truncated the pointer natively. Surface is already forward-declared in this header."
+  },
+  {
+   "file": "hdr/msanim.h",
+   "old": "MSBinkAnim(Wstring const & text, int width, MS_ANIM_LIST * vector, Rect const & rect, bool persistent);",
+   "new": "MSBinkAnim(Wstring const & text, Surface * surface, MS_ANIM_LIST * vector, Rect const & rect, bool persistent);",
+   "why": "Same: the second argument is the Bink's draw surface, passed as (int)AlternateSurface by the original's 32-bit callers."
+  },
+  {
+   "file": "hdr/msanim.h",
+   "old": "\t\tMSTextLayout * Text;\n\n\t\tint Width;",
+   "new": "\t\tMSTextLayout * Text;\n\n\t\tSurface * Width;",
+   "why": "The member holds the same surface; it is written in the ctor and read nowhere else."
+  },
+  {
+   "file": "src/msanim.cpp",
+   "old": "MSBinkAnim::MSBinkAnim(Wstring const & text, int width, MS_ANIM_LIST * vector, Rect const & rect, bool persistent) :",
+   "new": "MSBinkAnim::MSBinkAnim(Wstring const & text, Surface * surface, MS_ANIM_LIST * vector, Rect const & rect, bool persistent) :",
+   "why": "The definition of the declaration above."
+  },
+  {
+   "file": "src/msanim.cpp",
+   "old": "\tWidth(width),",
+   "new": "\tWidth(surface),",
+   "why": "Same member, pointer type."
+  },
+  {
+   "file": "src/msanim.cpp",
+   "old": "Text = new MSTextLayout(text.text(), width);",
+   "new": "Text = new MSTextLayout(text.text(), surface);",
+   "why": "The surface goes to BinkHandle whole."
+  },
+  {
+   "file": "src/grphmenu.cpp",
+   "old": "new MSBinkAnim(bik, (int)AlternateSurface,",
+   "new": "new MSBinkAnim(bik, AlternateSurface,",
+   "why": "No truncation natively."
+  },
+  {
+   "file": "src/wdtmap.cpp",
+   "old": "new MSBinkAnim(buffer, (int)AlternateSurface,",
+   "new": "new MSBinkAnim(buffer, AlternateSurface,",
+   "why": "No truncation natively."
+  },
+  {
+   "file": "src/sidebar.cpp",
+   "old": "\tif (!SidebarShape) {\n\t\tSidebarShape = (ShapeSet const *)FileSystem::LoadFile(\"SIDEGDI1.SHP\", false);\n\t\tSidebarMiddleShape = (ShapeSet const *)FileSystem::LoadFile(\"SIDEGDI2.SHP\", false);\n\t\tSidebarBottomShape = (ShapeSet const *)FileSystem::LoadFile(\"SIDEGDI3.SHP\", false);\n\t}",
+   "new": "\tif (!DAT_00B0B468) {\n\t\tDAT_00B0B468 = (void *)FileSystem::LoadFile(\"SIDEGDI1.SHP\", false);\n\t\tDAT_00B0B46C = (void *)FileSystem::LoadFile(\"SIDEGDI2.SHP\", false);\n\t\tDAT_00B0B470 = (void *)FileSystem::LoadFile(\"SIDEGDI3.SHP\", false);\n\t}",
+   "why": "gamemd.exe 0x006ABD47 tests and fills 0x00B0B468/6C/70 (the SIDE1/2/3 pointers One_Time and the drawer use), not three static members; the decomp reconstructed them as SidebarClass statics. The casts are needed because FileSystem::LoadFile returns void const * while the DAT_ declarations are void *."
+  },
+  {
+   "file": "src/queue.cpp",
+   "old": "namespace Game { extern bool EnableMPSyncDebug; }",
+   "new": "// native: EnableMPSyncDebug is DAT_00B04880 (the extra-sync-info toggle, declared above).",
+   "why": "gamemd.exe keeps one byte at 0x00B04880: init.cpp's 'Game sync logging' command toggles DAT_00B04880 and Fill_Sync_State (0x00650A99) reads the same byte; the decomp declared a second name for it."
+  },
+  {
+   "file": "src/queue.cpp",
+   "old": "\tif (!Game::EnableMPSyncDebug) {",
+   "new": "\tif (!DAT_00B04880) {",
+   "why": "Same storage as the declaration above."
   }
  ]
 }

@@ -342,3 +342,164 @@ Fixed with the mechanism that fits each:
 - yr_aliases.py now also accepts ELF's one-underscore C++ spelling, so the
   automatic functions.csv-name binding runs on Android too.
 All 336 fixups verified with yr_units.py (435 units).
+
+## YR: the menu-tap crash was a failed surface lock (2026-12-15)
+
+After the click-path batch, a tap in the menu crashed with SIGSEGV at fault
+address 0x13689e and no trap. Symbolized with the run's unstripped libmain.so:
+XSurface::Draw_Ellipse wrote through Lock()'s NULL. DSurface::Lock returns
+NULL while the window is not in focus (Restore_Surface's
+!WindowedMode && !GameInFocus), and the port keeps rendering the menu when
+unfocused (the phone was locked during the adb test); RA2's menu simply never
+draws a radial indicator. The original never draws while unfocused, so it has
+no check; Put_Pixel does, and Draw_Ellipse's own result is Unlock()'s, so the
+fixup makes it return false. Device check after the fix: four taps, no trap,
+no crash.
+
+## YR: the UI/data and codec trap batches (2026-12-15)
+
+The YR closure (108 symbols) shrinks by these, all verified with yr_units.py:
+- MSTextLayout is the original's BinkHandle (same five gamemd addresses), so
+  yr/glue/yr_msbink.cpp forwards through a heap BinkHandle (the storage is the
+  32-bit size, 0x34) with fixups widening the truncated Surface* arguments.
+- Data defined as the original stores it: ObjectType SelectShapes/Pip2Shapes
+  (NULL), OwnerDraw combo-drop HWNDs (NULL), Game::bVideoBackBuffer (true),
+  TeamEvent/TeamNumber (0). The sidebar shape statics are really
+  DAT_00B0B468/6C/70 (fixup, no split storage), and EnableMPSyncDebug is the
+  same byte as DAT_00B04880 (fixup).
+- LCW_Comp gets its C linkage (lcw.h declares it extern C; the body was
+  already the RA2 transliteration); TechnoClass::ForceCreate returns false
+  like the original's shared base slot; VeinholeMonsterClass::Class_Of
+  returns Rule->VeinholeTypeClass.
+- ELF label spellings: the StringTable::LoadStringA alias target, the
+  member-alias owner symbol in yr_units.py, and the two FUN_0072D450/
+  FUN_0072E280 asm labels in ownrdraw_native.inc (Mach-O has two leading
+  underscores, ELF one).
+- Reports not yet integrated: the VQA/voxel codec group (ASM_UnVQ*, SOS,
+  AudioUnzap - movie playback) and the Int<64>/getch group, in
+  C:\Users\justi\AppData\Local\Temp\opencode\yr-batch-codec.md.
+Device check: the YR menu runs four taps with no trap and no crash; RA2 still
+runs the same taps.
+
+## YR: the VQA codecs, the reference touch model, scrollbars (2026-12-15)
+
+- yr/glue/yr_vqa_asm.cpp: the ten VQA/audio C symbols of the codec batch, with
+  the project's VC6 32-bit long types (RA2_ULONG/RA2_LONG) as their headers
+  declare them (the first push failed on LP64 `unsigned long`).
+- touch.cpp: the IronHarborMobile model - one finger is the left button (band
+  box, sidebar slider/list drag), two fingers pan, a hold's right click fires
+  when it matures, a second finger takes over a band after releasing it, the
+  survivor is re-anchored (its lift is not a tap), a tap clicks at the lift
+  point. tests/touch_gestures_test.cpp updated and passing locally
+  (g++ -std=c++17 -Wall -Wextra).
+- port/src/user32.cpp: a window keeps Windows' canonical class name
+  ("ScrollBar" for the game's "Scrollbar"), the menus' missing scrollbars'
+  root cause: OwnerDraw::InitializeCtrl compares the class name with strcmp
+  and installed SysListViewHandler instead of ScrollBarHandler.
+- host.cpp: a three-finger tap toggles a performance overlay (FPS, frame
+  time, window size, RSS); the SDL pointer and the game cursor stay hidden on
+  touch (RA2_NATIVE_TOUCH_CURSOR keeps both).
+- Cursor audit (yr-cursor.md): the shape table, frame layout and action
+  mappings already match the original; no cursor symbol is trapped. The
+  visible suspects left are asset/host policy, to be checked on the device.
+- Power bar audit (yr-scrollbars.md): the YR code path is complete and
+  nothing on it is trapped; its global DAT_00884B8D is the member
+  Map.IsSidebarActive, already aliased in yr/data/member_aliases.tsv.
+
+Device check: YR taps run with no trap and no crash on 49463285669.
+
+## U0: the PLAN1 reconciliation and the baseline (2026-12-15)
+
+Status: passed (the earlier gates are reconciled below; the baseline receipt exists).
+Source: `709fc10` (PLAN1/docs only; the code is `5b0490b`, the last code commit).
+Device baseline: POCO 2412DPC0AG, Android 17 (SDK 37), arm64-v8a, serial
+adb-PVIJX4R4TGN7AIRS-QxxMVT; installed APK `build/run49496029709/app-debug.apk`,
+SHA-256 87210A96E13BF124426D18CEBF26B4221CF1A5BC0D907C03529BB7F7B1E1D1AC (run 49496029709,
+green: arm64 + combined + apk).
+
+PLAN.md A01-A20 against this HEAD (re-verified in the tree, not taken from the old
+audit):
+
+| ID | Now | Evidence |
+|---|---|---|
+| A01 | addressed | .github/workflows/android.yml has no continue-on-error; the combined job's failure failed runs 49461517963 and 49473582256. |
+| A02 | carried open | yr/combined.cmake:48 and :218 still pass -Wl,--allow-multiple-definition; per-engine localization is in place (--keep-global-symbol, combined.cmake:227). |
+| A03 | addressed structurally | one_game.cpp:96-98 declares the section boundaries in extern "C". |
+| A04 | addressed | yr/yr.cmake:319 passes --objcopy/--only for the YR units; the YR initialisers run (268 after the original data, PROGRESS). |
+| A05 | carried open | alias_defsym/entry alias flags remain (combined.cmake:218); ELF name binding improved (yr_aliases.py). |
+| A06 | addressed for Android | __cxa_atexit is engine-scoped (one_game.cpp:99-105); finalize_engine is the Apple path only. PLAN.md's appendix keeps three proofs open. |
+| A07 | carried open | engine_marker.c:12-13 still names Mach-O sections (__DATA,__bss). |
+| A08 | addressed | defer_initializers.py is run with --objcopy and an explicit unit filter for YR (yr.cmake:315-326). |
+| A09 | addressed | one process-wide JNI bridge (host_android.cpp); the single nativeFolderChosen export is in the combined library. |
+| A10 | addressed | one_game.cpp settings_path has an explicit Android branch (Documents/Ra2Native); the HOME path is the macOS/iOS one. |
+| A11 | addressed on the main path | engine_teardown runs the engine's registrations; G5's device switch soak stays open. |
+| A12 | addressed | build.gradle builds the combined target; the apk job's "Verify the packaged libmain.so is the combined library" step passes. |
+| A13 | carried open | per-game saves/settings isolation is implemented (RA2.INI/RA2MD.INI); the device switch test is G5. |
+| A14 | carried open | one_game.cpp:226 still readlinks /proc/self/exe on the desktop path. |
+| A15 | addressed | combined builds through ccache too (the combined job's ccache steps). |
+| A16 | carried open | lifecycle audit is a runtime gate (G3/G5). |
+| A17 | in progress | the YR closure is the work queue (link_closure.json; batches in PROGRESS). |
+| A18 | carried open | the MCV voice report is a runtime check (G5). |
+| A19 | carried open | desktop-executable CTests in combined.cmake remain host-only. |
+| A20 | addressed by this entry | receipts distinguish RA2-only, YR-only and combined.
+
+## U1-U5: implementation receipts (2026-12-15)
+
+Source: the commits named below on android-port. Baseline device: POCO 2412DPC0AG,
+Android 17 (SDK 37), arm64-v8a.
+
+| Gate | Commit | Host test | CI | Device |
+|---|---|---|---|---|
+| U1 portrait launcher, Mobile/PC, Mobile default, modality | 38d5c96 | javac (android-35 android.jar) exit 0 | run 49509611050, green (arm64 + combined + apk) | pending: needs the APK with U1 installed |
+| U2 250 ms arm vs 450 ms right click | af38959 | touch_gestures_test: all checks pass, incl. 249/250/251 and 449/450/451 | run 49509611050, green | pending |
+| U3 ordered zoom steps + pinch/pan mode | 901991d | touch_gestures_test: all checks pass, incl. pinch-crossing/centroid | run 49511856611 (with U4a), pending | pending: RA2 and YR zoom anchor checks |
+| U4a rail model | 34d2bb3 | command_rail_test: all checks pass | run 49511856611, pending | n/a (model) |
+| U4b in-game rail | 914c83d | none (host.cpp needs SDL) | not yet dispatched | pending |
+| U4c launcher rail editor | 54af29d | javac exit 0 | not yet dispatched | pending |
+| U5 overlay phases | 8764829 | none (host.cpp needs SDL) | not yet dispatched | pending: overlay-on/off overhead |
+
+Unresolved / next: push U4b-U5 once 49511856611 ends, then device-test
+launcher portrait, Mobile/PC cursor, gesture timings, rail interaction and
+the overlay, and only then start U6. |
+
+## PLAN1 U1-U5 audit fixes and early device receipts (2026-12-15)
+
+Status: source fixes committed, CI green through d7a85e5, the device matrix still
+pending on the owner's phone. No gate is claimed passed by this entry alone.
+
+CI runs (exact SHAs):
+- 49515275779 @ ccac16d: failed, the U5 compile error below (arm64 + combined).
+- 49516602158 @ d225f43: green (arm64, combined, apk). APK SHA-256 07DD763C...C0727.
+- 49518977599 @ d7a85e5: green (arm64, combined, apk). APK SHA-256 15A0D03C...38890.
+- 49521449720 @ d9c157f: pending when this was written.
+
+Commits after the U1-U5 receipt table:
+- d225f43 U5: SDL3's SDL_GetCurrentDisplayMode returns a pointer (49515275779 caught it).
+- 4b5d43f Touch tests: band takeover and survivor re-anchor (host test passes).
+- 99cbb7c U4c: the editor previews the rail's real tile height.
+- c1fc11e Android test hook: RA2_NATIVE_* environment from an adb extra.
+- dc283ab U4b: 30-point tiles with rows capped by the usable height (the old
+  40-point tiles made a 464-point rail on a 375-point screen), reload on entering
+  play, clamped saved place, opacity on the rail and tiles, modifiers released on pause.
+- d7a85e5 U5: the second's worst frame (it was never written) and input/game/present
+  averages and p95; the overlay sits beside the rail.
+- 81aef1b U5: the stats math in platform/sdl/perf_stats.hpp with tests/perf_stats_test.cpp.
+- d2c64d4 U1: the SDL pointer switches with the profile, not once per process.
+- d9c157f U3: port/include/ra2port/zoom_steps.hpp shared by both engines, with
+  tests/zoom_steps_test.cpp (order, anchors, bound, sequential-vs-coalesced).
+- e73a069 U4: a control group tile recalls on tap, assigns on a 500 ms hold
+  (Ctrl+digit), centres on the game's double press.
+- d5ae485 Android test hook: the --play/--skirmish harness switches from the environment.
+
+Device evidence so far (POCO 2412DPC0AG, Android 17, arm64-v8a):
+- Launcher portrait: uiautomator hierarchy rotation=0, bounds [0,0][1220,2712];
+  the game's SurfaceView is 2712x1220 at rotation=1 (the game stays landscape).
+- The launcher shows the Mobile profile with its touch note and Customize command
+  rail (the saved enh_controls=mobile); the rail editor opened on the device and
+  its onPause saved enh_rail=v1;... (18 items) to the one settings file.
+- Two-finger tap: the device had enh_twofinger=none, so the gesture did nothing by
+  setting; it is rightclick now (the owner asked for the deselect action).
+- Not yet verified on device: the PC profile and its cursor, the 249/250/251 and
+  449/450/451 ms boundaries, pinch anchor stability in RA2 and YR, rail
+  scroll/drag/collapse/tap in play, the three-finger overlay. The owner is using
+  the phone; these need it in the foreground.

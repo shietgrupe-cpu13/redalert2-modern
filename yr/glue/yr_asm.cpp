@@ -9,7 +9,8 @@
 
 // LCW_Comp, YR 0x00551E50 (lcw.cpp: TibSun lcw.cpp's inline assembly, Westwood's LCWCOMP.ASM).
 // The RA2 tree's transliteration of the register program (RA2 0x00534D40), unchanged.
-int LCW_Comp(void const *source, void *dest, int datasize)
+// C linkage: vendor/tibsun/code/lcw.h declares it inside extern "C".
+extern "C" int LCW_Comp(void const *source, void *dest, int datasize)
 {
     uint8_t const *esi = (uint8_t const *)source;
     uint8_t *out = (uint8_t *)dest;

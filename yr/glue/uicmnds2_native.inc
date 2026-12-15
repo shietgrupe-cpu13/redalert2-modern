@@ -7,4 +7,9 @@
 // link gives the one definition both spellings.
 // ---------------------------------------------------------------------------------------------
 __asm__(".globl __ZN11StringTable11LoadStringAEPKcPPcS1_i\n"
+#if defined(__ELF__)
+        // ELF C++ names have one leading underscore, not the Mach-O two.
+        "__ZN11StringTable11LoadStringAEPKcPPcS1_i = _ZN11StringTable10LoadStringEPKcPPcS1_i");
+#else
         "__ZN11StringTable11LoadStringAEPKcPPcS1_i = __ZN11StringTable10LoadStringEPKcPPcS1_i");
+#endif

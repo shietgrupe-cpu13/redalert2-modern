@@ -32,6 +32,7 @@
 #include "_map.h"
 #include "gscreen.h"
 #include "goptions.h"
+#include "ra2port/zoom_steps.hpp"
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -74,8 +75,9 @@ constexpr double kZoomMin = 0.5, kZoomMax = 3.0;
 int render_scale = 1;          // the game's screen to the window's (2 in the game's mode with Zoom gestures on)
 double zoom_min() { return kZoomMin * render_scale < 1.0 ? 1.0 : kZoomMin * render_scale; }
 double show_ox = 0, show_oy = 0, show_w = 0, show_h = 0;
-double pending_factor = 1.0, pending_ax = 0, pending_ay = 0;
-bool pending = false;
+// The zoom steps asked for since the last frame, in order: each is applied about its own
+// anchor, so several samples with a moving midpoint compose exactly (PLAN1 ZOOM-01).
+ra2port::ZoomSteps zoom_steps;
 int round_up(double v, int step) { int n = (int)v; if (n < v) ++n; return (n + step - 1) / step * step; }
 void report_show(Rect const &view) { ra2_enh_map_show(view.X + show_ox, view.Y + show_oy, show_w, show_h); }
 
@@ -125,17 +127,16 @@ Rect Yr_Map_View(Rect const &rect)
 namespace {
 // The zoom asked for, applied at a frame's end (Yr_Map_Zoom_Frame): the zoom is multiplied and kept in
 // range; the world point at (ax, ay) (game pixels across the tactical rectangle, from its corner) stays.
-void apply_zoom()
+void apply_zoom_step(double factor, double ax_in, double ay_in)
 {
-    pending = false;
     Tactical *tactical = TacticalMap;
-    double z0 = game_zoom, z1 = z0 * pending_factor;
+    double z0 = game_zoom, z1 = z0 * factor;
     if (z1 < zoom_min()) z1 = zoom_min();
     if (z1 > kZoomMax * render_scale) z1 = kZoomMax * render_scale;
     if (!tactical || z1 == z0) return;
     Rect full = Get_Title_Screen_Area();
-    double ax = pending_ax < 0 ? 0 : pending_ax > full.Width ? full.Width : pending_ax;
-    double ay = pending_ay < 0 ? 0 : pending_ay > full.Height ? full.Height : pending_ay;
+    double ax = ax_in < 0 ? 0 : ax_in > full.Width ? full.Width : ax_in;
+    double ay = ay_in < 0 ? 0 : ay_in > full.Height ? full.Height : ay_in;
     Point2D origin0 = view_origin(tactical);
     Rect const view0 = TacticalRect;
     double wx = origin0.X + show_ox + ax / z0;
@@ -158,9 +159,18 @@ void apply_zoom()
     if (show_oy + show_h > view.Height) show_oy = view.Height - show_h;
     if (z1 == 1.0) show_ox = show_oy = 0;
     report_show(view);
-    fprintf(stderr, "zoom: %.3f -> %.3f at %.0f,%.0f: view %dx%d, shown %.2fx%.2f from %.2f,%.2f, origin %d,%d\n", z0, z1, ax, ay,
-            view.Width, view.Height, show_w, show_h, show_ox, show_oy, placed.X, placed.Y);
+    // The world point under the midpoint, asked where it is now: 0 except at a real map edge
+    // (or the game's own integer pixel rounding). The anchor error, in game pixels.
+    double ax_now = (wx - placed.X - show_ox) * z1, ay_now = (wy - placed.Y - show_oy) * z1;
+    fprintf(stderr, "zoom: %.3f -> %.3f at %.0f,%.0f: view %dx%d, shown %.2fx%.2f from %.2f,%.2f, origin %d,%d, anchor error %.2f,%.2f\n", z0, z1, ax, ay,
+            view.Width, view.Height, show_w, show_h, show_ox, show_oy, placed.X, placed.Y, ax_now - ax, ay_now - ay);
     Map.Flag_To_Redraw(GS_REDRAW_TACTICAL);
+}
+void apply_zoom()
+{
+    for (int i = 0; i < zoom_steps.count(); ++i)
+        apply_zoom_step(zoom_steps.at(i).factor, zoom_steps.at(i).ax, zoom_steps.at(i).ay);
+    zoom_steps.clear();
 }
 }  // namespace
 
@@ -177,10 +187,7 @@ extern "C" void ra2_native_zoom_by(double factor, double ax, double ay)
         last = Frame;
         return;
     }
-    pending_factor = pending ? pending_factor * factor : factor;
-    pending_ax = ax;
-    pending_ay = ay;
-    pending = true;
+    zoom_steps.add(factor, ax, ay);
 }
 extern "C" double ra2_native_zoom(void) { return game_zoom; }
 
@@ -293,7 +300,7 @@ void Yr_Map_Zoom_Start()
 // Each game loop frame (yr_app_hooks.cpp yr_native_main_loop): a zoom asked for is applied.
 void Yr_Map_Zoom_Frame()
 {
-    if (pending) apply_zoom();
+    if (!zoom_steps.empty()) apply_zoom();
 }
 
 // The game is over (Main_Loop's Do_Win or Do_Lose, native fixups): a zoomed game draws its view into a
