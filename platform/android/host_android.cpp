@@ -15,6 +15,7 @@
 //   <settings_dir>/GameData.
 #include "../sdl/host_os.hpp"
 
+#include <jni.h>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_system.h>
 
