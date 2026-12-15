@@ -97,7 +97,7 @@ elseif(WIN32)
 elseif(ANDROID)
   # The Android host (platform/android): app storage, the crash report at the
   # next start, the device report; the touch controls are the SDL host's own.
-  list(APPEND ra2_host_sources platform/android/host_android.cpp)
+  list(APPEND ra2_host_sources platform/android/host_android.cpp platform/android/android_import_bridge.cpp)
 endif()
 add_library(ra2_host_objs OBJECT ${ra2_host_sources})
 target_link_libraries(ra2_host_objs PRIVATE SDL3::SDL3 ra2_port)

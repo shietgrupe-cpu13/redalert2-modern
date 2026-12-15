@@ -24,10 +24,16 @@ set(ra2_engine_link_options "LINKER:-exported_symbol,_ra2_engine_main")
 # the runtime); each Mac bundle links it in as before (no class there: the classes are iOS's).
 set(ra2_engine_host_sources ${ra2_host_sources})
 set(ra2_engine_hostos "")
+set(ra2_combined_android_bridge "")
 if(APPLE)
   list(REMOVE_ITEM ra2_engine_host_sources platform/sdl/host_apple.mm)
   add_library(ra2_engine_hostos_objs OBJECT platform/sdl/host_apple.mm)
   set(ra2_engine_hostos $<TARGET_OBJECTS:ra2_engine_hostos_objs>)
+elseif(ANDROID)
+  # This bridge must remain process-wide: engine symbols are localized below,
+  # which would otherwise hide the Java JNI callback.
+  list(REMOVE_ITEM ra2_engine_host_sources platform/android/android_import_bridge.cpp)
+  set(ra2_combined_android_bridge platform/android/android_import_bridge.cpp)
 endif()
 add_library(ra2_engine_host_objs OBJECT ${ra2_engine_host_sources})
 target_link_libraries(ra2_engine_host_objs PRIVATE SDL3::SDL3 ra2_port)
@@ -262,7 +268,8 @@ if(RA2_NATIVE_ONE_EXECUTABLE)
   set_source_files_properties(${ra2_one_engine_objects} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
   if(ANDROID)
     # The Android app is a library SDLActivity loads (its entry is SDL_main).
-    add_library(ra2yr-one SHARED "${CMAKE_CURRENT_SOURCE_DIR}/yr/combined/one_game.cpp" ${ra2_engine_hostos} ${ra2_one_engine_objects})
+    add_library(ra2yr-one SHARED "${CMAKE_CURRENT_SOURCE_DIR}/yr/combined/one_game.cpp" ${ra2_engine_hostos}
+                ${ra2_one_engine_objects} ${ra2_combined_android_bridge})
     # The APK's entry library: SDLActivity loads "main", and both games are inside it.
     set_target_properties(ra2yr-one PROPERTIES OUTPUT_NAME main)
     target_link_libraries(ra2yr-one PRIVATE SDL3::SDL3 ra2_port z log android m)

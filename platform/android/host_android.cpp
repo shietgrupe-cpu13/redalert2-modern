@@ -4,8 +4,8 @@
 // with Android-only calls. Like the iOS side of host_apple.mm, Android is an
 // app that cannot read an arbitrary folder from one start to the next, so the
 // game files are imported into app storage (app_mode.hpp import_game_files);
-// the system folder picker that feeds it is the one piece still to be wired to
-// the Java activity (an SDL3 dialog or a small SAF bridge).
+// the system folder picker is bridged to the Java activity by the process-wide
+// android_import_bridge.cpp.
 //
 // Storage layout (each folder created by the caller):
 //   settings_dir:   <internal files>/RA2Native      (the settings file)
@@ -18,8 +18,6 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_system.h>
 
-#include <jni.h>
-
 #include <errno.h>
 #include <limits.h>
 #include <signal.h>
@@ -31,6 +29,8 @@
 #include <unistd.h>
 
 namespace hostos {
+
+bool android_pick_import_folder(const std::string &staging, void (*done)(void *, const char *), void *user);
 
 bool fault_pc(void *context, uintptr_t *pc)
 {
@@ -189,52 +189,10 @@ bool imports_game_files() { return true; }
 // dialog): the picker is the first screen.
 bool import_picks_directly() { return true; }
 
-namespace {
-struct ImportPick {
-    void (*done)(void *, const char *);
-    void *user;
-};
-ImportPick pending_pick;
-}  // namespace
-
-// RA2Activity.nativeFolderChosen (the copy finished, on its own thread): runs the pick's
-// callback with the staging folder (or "" for a cancel or a failed copy).
-extern "C" JNIEXPORT void JNICALL Java_io_github_ra2native_RA2_RA2Activity_nativeFolderChosen(
-    JNIEnv *env, jclass, jstring path)
-{
-    std::string chosen;
-    if (path) {
-        const char *utf = env->GetStringUTFChars(path, nullptr);
-        if (utf) {
-            chosen = utf;
-            env->ReleaseStringUTFChars(path, utf);
-        }
-    }
-    ImportPick pick = pending_pick;
-    pending_pick = ImportPick{};
-    if (pick.done) pick.done(pick.user, chosen.c_str());
-}
-
 bool pick_import_folder(void *, void (*done)(void *, const char *), void *user)
 {
-    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
-    jobject activity = (jobject)SDL_GetAndroidActivity();
-    if (!env || !activity) return false;
-    jclass cls = env->GetObjectClass(activity);
-    if (!cls) return false;
-    jmethodID pick = env->GetStaticMethodID(cls, "pickFolder", "(Ljava/lang/String;)Z");
-    if (!pick) {
-        env->DeleteLocalRef(cls);
-        return false;
-    }
     std::string staging = settings_dir() + "/ImportSource";
-    jstring destination = env->NewStringUTF(staging.c_str());
-    pending_pick = ImportPick{done, user};
-    bool started = destination && env->CallStaticBooleanMethod(cls, pick, destination);
-    if (destination) env->DeleteLocalRef(destination);
-    env->DeleteLocalRef(cls);
-    if (!started) pending_pick = ImportPick{};
-    return started;
+    return android_pick_import_folder(staging, done, user);
 }
 
 namespace {

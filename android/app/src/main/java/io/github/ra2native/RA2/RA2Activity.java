@@ -43,8 +43,8 @@ public class RA2Activity extends SDLActivity {
     private static boolean picking;        // the tree picker is showing
     private static boolean askedForAccess; // the All-files-access page was opened once
 
-    // Implemented in platform/android/host_android.cpp: the folder to use (a real path read in
-    // place, or the staging folder of a copy), or "" when the user cancelled or it failed.
+    // Implemented in platform/android/android_import_bridge.cpp: the folder to use (a real path
+    // read in place, or the staging folder of a copy), or "" when the user cancelled or it failed.
     public static native void nativeFolderChosen(String path);
 
     /** A short vibration for the Enhancements Haptics setting (called from native). */
