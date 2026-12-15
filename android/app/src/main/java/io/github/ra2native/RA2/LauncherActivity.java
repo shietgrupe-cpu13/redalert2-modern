@@ -42,6 +42,8 @@ import java.util.Map;
 public class LauncherActivity extends Activity {
     // key, label, values, names, help - the game and the control profile are their own controls.
     private static final String[][] CHOICES = {
+        {"perflog", "Performance stats", "off|on", "Off|On",
+         "The three-finger overlay and its log line: FPS, game ticks, stage times. Off: no per-frame measurement."},
         {"twofinger", "Two-finger tap", "rightclick|none", "Right click|Nothing",
          "Two fingers tapped together: a right click (cancel, deselect) or nothing."},
         {"holdms", "Long-press time", "450|350|600", "450 ms|350 ms|600 ms",
@@ -69,6 +71,7 @@ public class LauncherActivity extends Activity {
         DEFAULTS.put("zoomgestures", "on");
         DEFAULTS.put("edgescroll", "on");
         DEFAULTS.put("haptics", "off");
+        DEFAULTS.put("perflog", "off");
         DEFAULTS.put("twofinger", "rightclick");
         DEFAULTS.put("holdms", "450");
         DEFAULTS.put("doubletapms", "500");

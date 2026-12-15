@@ -92,6 +92,10 @@ Point2D set_view_origin(Tactical *t, int x, int y)
 {
     Point2D now = view_origin(t), centre = t->Get_Tactical_Position();
     t->Set_Tactical_Position(Point2D(x + centre.X - now.X, y + centre.Y - now.Y));
+    // The pixel origin follows on a second update (view_origin's rule): read it after one,
+    // else the caller's show offset absorbs a stale value - a visible jump when the view
+    // size changes (the 1.0x crossing logged a 57 px anchor error).
+    t->Set_Tactical_Position(t->Get_Tactical_Position());
     return Point2D(t->TacPixelX, t->TacPixelY);
 }
 }  // namespace
@@ -168,9 +172,14 @@ void apply_zoom_step(double factor, double ax_in, double ay_in)
 }
 void apply_zoom()
 {
-    for (int i = 0; i < zoom_steps.count(); ++i)
-        apply_zoom_step(zoom_steps.at(i).factor, zoom_steps.at(i).ax, zoom_steps.at(i).ay);
-    zoom_steps.clear();
+    // The frame takes the queued samples under a slew limit (8%): a jump from a finger
+    // re-land or an event gap is spread over the next frames instead of snapping the
+    // camera (port/include/ra2port/zoom_steps.hpp take_limited, unit-tested).
+    ra2port::take_limited(zoom_steps, 1.08, [](double factor, double ax, double ay) {
+        double before = game_zoom;
+        apply_zoom_step(factor, ax, ay);
+        return game_zoom != before;
+    });
 }
 }  // namespace
 
@@ -557,3 +566,4 @@ float Yr_Chrono_Swirl_Radius2(float original)
 {
     return swirl_on ? swirl_r2 : original;
 }
+

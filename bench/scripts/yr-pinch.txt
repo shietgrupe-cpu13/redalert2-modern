@@ -1,0 +1,31 @@
+# menus-yr.txt + pinch.txt shifted by 1200
+# A two-finger pinch with a moving midpoint (tests/zoom_input.py's pinch, repeated
+# by make-scripts.ps1). The pinch starts on the second frame.
+1300 tdown 350 300 1
+1300 tdown 450 300 2
+1301 tmove 344 300 1
+1301 tmove 456 300 2
+1302 tmove 338 300 1
+1302 tmove 462 300 2
+1303 tmove 332 300 1
+1303 tmove 468 300 2
+1304 tmove 326 300 1
+1304 tmove 474 300 2
+1305 tmove 320 300 1
+1305 tmove 480 300 2
+1306 tmove 314 300 1
+1306 tmove 486 300 2
+1311 tmove 318 300 1
+1311 tmove 482 300 2
+1312 tmove 322 300 1
+1312 tmove 478 300 2
+1313 tmove 326 300 1
+1313 tmove 474 300 2
+1314 tmove 330 300 1
+1314 tmove 470 300 2
+1315 tmove 334 300 1
+1315 tmove 466 300 2
+1316 tmove 338 300 1
+1316 tmove 462 300 2
+1318 tup 338 300 1
+1318 tup 462 300 2

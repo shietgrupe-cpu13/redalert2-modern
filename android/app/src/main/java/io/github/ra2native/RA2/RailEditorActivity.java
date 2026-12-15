@@ -48,13 +48,13 @@ public class RailEditorActivity extends Activity {
 
     private final Map<String, Boolean> visible = new LinkedHashMap<>();
     private final List<String> order = new ArrayList<>();
-    private int zoom = 100, opacity = 200, color = 0xFFA8DF79;
+    private int zoom = 100, scale = 100, opacity = 200, color = 0xFFA8DF79;
     private int x = -1, y = -1;
     private boolean collapsed = false;
 
     private LinearLayout preview;
     private LinearLayout list;
-    private TextView zoomValue, opacityValue;
+    private TextView zoomValue, scaleValue, opacityValue;
 
     private int dp(float value) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics());
@@ -132,6 +132,7 @@ public class RailEditorActivity extends Activity {
         }
         try {
             if (fields.containsKey("zoom")) zoom = Integer.parseInt(fields.get("zoom"));
+            if (fields.containsKey("scale")) scale = Integer.parseInt(fields.get("scale"));
             if (fields.containsKey("color")) color = (int) Long.parseLong(fields.get("color"), 16);
             if (fields.containsKey("opacity")) opacity = Integer.parseInt(fields.get("opacity"));
             if (fields.containsKey("x")) x = Integer.parseInt(fields.get("x"));
@@ -152,6 +153,8 @@ public class RailEditorActivity extends Activity {
         }
         if (zoom < 50) zoom = 50;
         if (zoom > 200) zoom = 200;
+        if (scale < 70) scale = 70;
+        if (scale > 100) scale = 100;
         if (opacity < 0) opacity = 0;
         if (opacity > 255) opacity = 255;
     }
@@ -162,7 +165,7 @@ public class RailEditorActivity extends Activity {
             if (items.length() > 0) items.append(',');
             items.append(id).append(visible.get(id) ? ":1" : ":0");
         }
-        return "v1;zoom=" + zoom + String.format(";color=%08X", color) + ";opacity=" + opacity
+        return "v1;zoom=" + zoom + ";scale=" + scale + String.format(";color=%08X", color) + ";opacity=" + opacity
                 + ";x=" + x + ";y=" + y + ";collapsed=" + (collapsed ? 1 : 0) + ";items=" + items;
     }
 
@@ -254,6 +257,28 @@ public class RailEditorActivity extends Activity {
         });
         zoomBox.addView(zoomBar);
 
+        // Rail size: the whole footprint (width, grip, tiles), apart from the tile zoom.
+        LinearLayout scaleHead = new LinearLayout(this);
+        scaleHead.setOrientation(LinearLayout.HORIZONTAL);
+        scaleHead.setPadding(0, dp(10), 0, 0);
+        scaleHead.addView(label("Rail size (width, grip and tiles)", 15, TEXT, true),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        scaleValue = label("", 13, ACCENT, true);
+        scaleHead.addView(scaleValue);
+        zoomBox.addView(scaleHead);
+        SeekBar scaleBar = new SeekBar(this);
+        scaleBar.setMax(30);
+        scaleBar.setProgress(scale - 70);
+        scaleBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                scale = 70 + progress;
+                refresh();
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        zoomBox.addView(scaleBar);
+
         // Opacity.
         LinearLayout opacityBox = panel();
         LinearLayout opacityHead = new LinearLayout(this);
@@ -305,12 +330,14 @@ public class RailEditorActivity extends Activity {
             visible.clear();
             for (String[] entry : CATALOG) { order.add(entry[0]); visible.put(entry[0], true); }
             zoom = 100;
+            scale = 100;
             opacity = 200;
             color = 0xFFA8DF79;
             x = -1;
             y = -1;
             collapsed = false;
             zoomBar.setProgress(zoom - 50);
+            scaleBar.setProgress(scale - 70);
             opacityBar.setProgress(opacity);
             refresh();
         });
@@ -322,9 +349,12 @@ public class RailEditorActivity extends Activity {
 
     private void refresh() {
         zoomValue.setText(zoom + "%");
+        scaleValue.setText(scale + "%");
         opacityValue.setText(opacity + " / 255");
-        // The preview: the grip and up to ten shown tiles.
+        // The preview: the grip and up to ten shown tiles, at the rail's own size and tile zoom.
         preview.removeAllViews();
+        preview.getLayoutParams().width = dp(78 * scale / 100f);
+        preview.requestLayout();
         preview.addView(label(collapsed ? "RAIL +" : "RAIL -", 9, MUTED, true));
         int shown = 0;
         for (String id : order) {
@@ -334,7 +364,8 @@ public class RailEditorActivity extends Activity {
             tile.setGravity(Gravity.CENTER);
             int tint = Color.argb(opacity, Color.red(color), Color.green(color), Color.blue(color));
             tile.setBackground(shape(tint, 3, color));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(30 * zoom / 100f));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(30 * zoom / 100f * scale / 100f));
             params.topMargin = dp(3);
             preview.addView(tile, params);
         }

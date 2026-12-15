@@ -7,7 +7,8 @@
 // The order harness of this port, a small subset of the YR port's (native/yr/glue/yr_harness.cpp)
 // and main's (native/link/harness_orders.cpp) under the rebuild's names, for the combat check:
 // RA2_NATIVE_ORDERS="<frame> <order>; ..." (loop frames counted by the seam from the first game frame):
-//   spawn <ID> [enemy] [<dx> <dy>]  one of type ID for the player (or the strongest enemy house), at the
+//   spawn <ID> [x<count>] [enemy] [<dx> <dy>]  one of type ID for the player (or the strongest enemy
+//                                   house), x<count> of them at once when given, at the
 //                                   offset in cells from the player's first building (else first unit),
 //                                   else in rings around it: `harness-spawn <ID> h<house> @x,y`
 //   select <ID>                     the player's first ID selected (ObjectClass::Select): its radial
@@ -274,10 +275,18 @@ void RB_Run_Order(char const * text)
 	}
 	if (words < 1) return;
 	if (!strcmp(word[0], "spawn") && words >= 2) {
-		bool enemy = words >= 3 && !strcmp(word[2], "enemy");
-		int first = enemy ? 3 : 2;
+		// `spawn MTNK x500 ...` spawns 500 this frame: one order fills an army.
+		int count = 1;
+		int at = 2;
+		if (words >= 3 && (word[2][0] == 'x' || word[2][0] == 'X') && word[2][1] >= '0' && word[2][1] <= '9') {
+			count = atoi(word[2] + 1);
+			at = 3;
+		}
+		bool enemy = words > at && !strcmp(word[at], "enemy");
+		int first = enemy ? at + 1 : at;
 		bool offset = words >= first + 2;
-		RB_Spawn(word[1], enemy, offset ? atoi(word[first]) : 0, offset ? atoi(word[first + 1]) : 0, offset);
+		for (int n = 0; n < count; ++n)
+			RB_Spawn(word[1], enemy, offset ? atoi(word[first]) : 0, offset ? atoi(word[first + 1]) : 0, offset);
 	} else if (!strcmp(word[0], "select") && words >= 2) {
 		TechnoClass * techno = RB_First_Of(word[1], PlayerPtr);
 		bool selected = techno != NULL && techno->Select();

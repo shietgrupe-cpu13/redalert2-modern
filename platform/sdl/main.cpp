@@ -293,7 +293,10 @@ extern "C" RA2_ENGINE_EXPORT int ra2_engine_main(int argc, char **argv, ra2_engi
     engine->swap = 0;
     if (engine->window) ra2_sdl_host_use_window((SDL_Window *)engine->window);
     if (engine->toggle_label && *engine->toggle_label) ra2port::set_game_toggle(engine->toggle_label, engine_toggle_clicked);
-    if (engine->skip_intro) ra2port::set_skip_startup_movies(true);
+    // RA2_NATIVE_SKIP_MOVIES=1 (test scaffolding): the same skip as a swap's, from the
+    // environment, so a benchmark run goes straight to the menu (the loading/intro movies
+    // are not measured and not waited for).
+    if (engine->skip_intro || getenv("RA2_NATIVE_SKIP_MOVIES")) ra2port::set_skip_startup_movies(true);
     int code = host_main(argc, argv);
     // Lane Y9: the host ends the game's remaining threads after its exit handlers (a
     // one-executable engine's code stays live and its data is reset at its next start).

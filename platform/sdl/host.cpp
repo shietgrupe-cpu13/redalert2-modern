@@ -34,6 +34,7 @@ extern "C" int ra2_enh_edge_scroll(void);
 extern "C" int ra2_enh_camera_speed(void);
 extern "C" int ra2_enh_haptics(void);
 extern "C" int ra2_enh_controls_mode(void);   // 0 Classic, 1 Modern, 2 Mobile, 3 Hybrid
+extern "C" int ra2_enh_perf_log(void);        // the "Performance stats" setting (PLAN1 U5)
 bool ra2_enh_game_in_play();   // platform/sdl/enhancements.cpp: a game frame ran since the scenario started
 bool ra2_enh_loading_shown();  // platform/sdl/enhancements.cpp: a scenario's loading screen, before its first frame (P100)
 bool ra2_enh_dialog_box(int *w, int *h);   // platform/sdl/enhancements.cpp: the in-play dialogs' box (P100)
@@ -864,16 +865,21 @@ void rail_load()
 }
 void rail_save() { settings_put("enh_rail", command_rail::serialize(rail)); }
 
-constexpr double kRailWidth = 78;   // window points, fixed: the zoom changes only the tiles
+constexpr double kRailWidth = 78;   // window points at a 100% rail scale (the reference's)
 constexpr double kRailGrip = 20;
 constexpr int kRailRowsMax = 10;    // about ten shortcuts at normal zoom
+// The rail's own footprint scale (70-100%, command_rail::Config::scale) multiplies the
+// width, the grip and the tiles; the tile zoom multiplies only the tiles.
+double rail_scale() { return rail.scale / 100.0; }
+double rail_width() { return kRailWidth * rail_scale(); }
+double rail_grip() { return kRailGrip * rail_scale(); }
 // 30 points: ten tiles and the grip fit the POCO's 375-point landscape height (PLAN1 U4);
 // a smaller viewport shows fewer rows, never a rail taller than the screen.
-double rail_tile_height() { return 30.0 * rail.zoom / 100.0; }
+double rail_tile_height() { return 30.0 * rail.zoom / 100.0 * rail_scale(); }
 int rail_rows()
 {
     double tile = rail_tile_height(), gap = 4;
-    int rows = (int)((safe_area.h - kRailGrip - 4) / (tile + gap));
+    int rows = (int)((safe_area.h - rail_grip() - 4) / (tile + gap));
     if (rows > kRailRowsMax) rows = kRailRowsMax;
     if (rows < 1) rows = 1;
     return rows;
@@ -891,14 +897,15 @@ hostos::Rect rail_rect()
     double tile = rail_tile_height(), gap = 4;
     int rows = (int)rail_visible().size();
     if (rows > rail_rows()) rows = rail_rows();
-    double height = rail.collapsed ? kRailGrip : kRailGrip + 4 + rows * (tile + gap);
+    double width = rail_width(), grip = rail_grip();
+    double height = rail.collapsed ? grip : grip + 4 + rows * (tile + gap);
     double x = rail.x >= 0 ? rail.x : safe_area.x + 6;
     double y = rail.y >= 0 ? rail.y : safe_area.y + 6;
-    if (x + kRailWidth > safe_area.x + safe_area.w) x = safe_area.x + safe_area.w - kRailWidth;
+    if (x + width > safe_area.x + safe_area.w) x = safe_area.x + safe_area.w - width;
     if (y + height > safe_area.y + safe_area.h) y = safe_area.y + safe_area.h - height;
     if (x < safe_area.x) x = safe_area.x;
     if (y < safe_area.y) y = safe_area.y;
-    return hostos::Rect{x, y, kRailWidth, height};
+    return hostos::Rect{x, y, width, height};
 }
 // What the rail has at a window point: a shortcut's index (among the shown ones), the
 // grip (kRailGripHit), empty rail (kRailBodyHit) or nothing (-1).
@@ -906,9 +913,9 @@ int rail_at(float wx, float wy)
 {
     hostos::Rect r = rail_rect();
     if (wx < r.x || wx >= r.x + r.w || wy < r.y || wy >= r.y + r.h) return -1;
-    if (wy < r.y + kRailGrip) return kRailGripHit;
+    if (wy < r.y + rail_grip()) return kRailGripHit;
     double tile = rail_tile_height(), gap = 4;
-    int row = (int)((wy - (r.y + kRailGrip + 4)) / (tile + gap));
+    int row = (int)((wy - (r.y + rail_grip() + 4)) / (tile + gap));
     int index = rail_scroll + row;
     if (row < 0 || index >= (int)rail_visible().size()) return kRailBodyHit;
     return index;
@@ -992,7 +999,7 @@ void draw_rail(float density)
         if (index >= (int)shown.size()) break;
         command_rail::Shortcut const *s = command_rail::find(rail.items[shown[index]].id);
         if (!s) continue;
-        double ty = r.y + kRailGrip + 4 + row * (tile + gap);
+        double ty = r.y + rail_grip() + 4 + row * (tile + gap);
         SDL_FRect t = {(float)((r.x + 4) * density), (float)(ty * density),
                        (float)((r.w - 8) * density), (float)(tile * density)};
         bool on = false;
@@ -3107,7 +3114,9 @@ void frame(int number)
 {
     // PLAN1 U5: the logic tick at this seam, the frame window's percentiles and the phases
     // (input from the event pump, present from present_now, the rest is the game's work).
-    {
+    // Off unless the player turns "Performance stats" on (or a benchmark asks for the
+    // markers): no measurement in an ordinary game.
+    if (ra2_enh_perf_log() || getenv("RA2_NATIVE_BENCH_SECONDS")) {
         if (!stats_perf_freq) stats_perf_freq = SDL_GetPerformanceFrequency();
         Uint64 now = SDL_GetPerformanceCounter();
         double input = stats_input_accum, present = stats_present_accum;
@@ -3128,6 +3137,34 @@ void frame(int number)
         }
         stats_frame_counter = now;
         ++stats_logic_count;
+        // Benchmark markers (PLAN1 U6, the TA recipe): the runner waits for these lines,
+        // never for the process. RA2_NATIVE_BENCH_WARMUP seconds of play are dropped, then
+        // RA2_NATIVE_BENCH_SECONDS are measured; the percentile rings restart at STARTED.
+        {
+            static int bench_seconds = -2, bench_warmup = -1;
+            static Uint64 bench_t0 = 0;
+            static bool bench_started = false, bench_done = false;
+            if (bench_seconds == -2) {
+                char const *s = getenv("RA2_NATIVE_BENCH_SECONDS"), *w = getenv("RA2_NATIVE_BENCH_WARMUP");
+                bench_seconds = s ? atoi(s) : 0;
+                bench_warmup = w ? atoi(w) : 0;
+            }
+            if (bench_seconds > 0 && !bench_done && ra2_enh_game_in_play()) {
+                Uint64 now_ms = SDL_GetTicks();
+                if (!bench_t0) { bench_t0 = now_ms; fprintf(stderr, "bench: PLAY\n"); }
+                double elapsed = (now_ms - bench_t0) / 1000.0;
+                if (!bench_started && elapsed >= bench_warmup) {
+                    bench_started = true;
+                    frame_ring.count = input_ring.count = present_ring.count = game_ring.count = 0;
+                    stats_worst_window = 0;
+                    fprintf(stderr, "bench: STARTED %.1f\n", elapsed);
+                }
+                if (bench_started && elapsed >= bench_warmup + bench_seconds) {
+                    bench_done = true;
+                    fprintf(stderr, "bench: DONE %.1f\n", elapsed);
+                }
+            }
+        }
         if (stats_perf_second == 0) stats_perf_second = now;
         if (now - stats_perf_second >= stats_perf_freq) {
             stats_logic_tps = (int)(stats_logic_count * stats_perf_freq / (now - stats_perf_second));

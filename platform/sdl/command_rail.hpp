@@ -34,6 +34,7 @@ struct Item {
 struct Config {
     std::vector<Item> items;    // in the player's order
     int zoom = 100;            // percent: the tile height and text, never the width
+    int scale = 100;           // percent: the whole rail's footprint (width, grip, tiles), 70-100
     unsigned color = 0xFFA8DF79; // the tiles' colour (ARGB)
     unsigned opacity = 200;    // 0-255, the tiles' fill
     int x = -1, y = -1;         // the rail's top-left in window points; -1: the default place

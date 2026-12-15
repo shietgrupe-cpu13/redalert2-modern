@@ -35,7 +35,7 @@
 //                   MISSION_MOVE event each in one frame: a group's move click; lane Y16);
 //   groups <ID>     logs `harness-groups <ID> <g>[*] ...`: the team (-1 none, 0 Team 1) of each of the player's
 //                   units of type ID in order, * when selected (lane Y15).
-//   spawn <ID> [enemy] [<dx> <dy>]  a techno of type ID (a vehicle, infantry or a building) for the player, or with
+//   spawn <ID> [x<count>] [enemy] [<dx> <dy>]  a techno of type ID (x<count> of them at once) (a vehicle, infantry or a building) for the player, or with
 //                   `enemy` for the strongest house that is not the player's ally (most buildings, not the civilians), placed on the first
 //                   free cell near the player's first building (2 cells and further off, or dx,dy); logs
 //                   `harness-spawn <ID> h<house> @x,y &<addr>` (lane Y16: the stand-ins' tests); `spawn <ID> [enemy]
@@ -589,15 +589,26 @@ int Run_Order(int frame, char const * text)
 		return(1);
 	}
 	if (!strcmp(word[0], "spawn") && words >= 2) {
-		bool enemy = words >= 3 && !strcmp(word[2], "enemy");
-		int first = enemy ? 3 : 2;		// `spawn <ID> enemy <dx> <dy>`: the enemy's, placed at the offset (lane P1)
+		// `spawn MTNK x500 ...` spawns 500 this frame, as RA2's harness does: one order fills
+		// an army. The count is not capped (a huge count stalls the frame: the caller's choice).
+		int count = 1;
+		int at = 2;
+		if (words >= 3 && (word[2][0] == 'x' || word[2][0] == 'X') && word[2][1] >= '0' && word[2][1] <= '9') {
+			count = atoi(word[2] + 1);
+			at = 3;
+		}
+		bool enemy = words > at && !strcmp(word[at], "enemy");
+		int first = enemy ? at + 1 : at;		// `spawn <ID> enemy <dx> <dy>`: the enemy's, placed at the offset (lane P1)
 		char const * beside = NULL;		// `... near <OTHER> <dx> <dy>`: the offset from the player's first OTHER (lane N6)
 		if (words >= first + 2 && !strcmp(word[first], "near")) {
 			beside = word[first + 1];
 			first += 2;
 		}
 		bool offset = words >= first + 2;
-		return(Spawn(word[1], enemy, offset ? atoi(word[first]) : 0, offset ? atoi(word[first + 1]) : 0, offset, beside));
+		int result = 0;
+		for (int n = 0; n < count; ++n)
+			result = Spawn(word[1], enemy, offset ? atoi(word[first]) : 0, offset ? atoi(word[first + 1]) : 0, offset, beside);
+		return(result);
 	}
 	if ((!strcmp(word[0], "fire") || !strcmp(word[0], "enter")) && words >= 3) {
 		TechnoClass * unit = First_Of(word[1], PlayerPtr);
@@ -2057,3 +2068,4 @@ void yr_native_harness_frame(int frame)
 	}
 	Force_End(frame);
 }
+

@@ -91,7 +91,8 @@ public class RA2Activity extends SDLActivity {
      * Test scaffolding, inert in an ordinary launch: adb can pass the native harness's
      * environment (the input script, a step-server replay, a forced scenario end) as one
      * "ra2_env" extra of NAME=VALUE entries, before the native library loads. Only
-     * RA2_NATIVE_* names are accepted. Example:
+     * RA2_NATIVE_* names are accepted; entries are separated by '|' (a value may hold ';',
+     * as the order harness's own list does). Example:
      * adb shell am start -n io.github.ra2native.RA2/.RA2Activity \
      *     --es ra2_env "RA2_NATIVE_INPUT_SCRIPT=/sdcard/Documents/Ra2Native/test.txt"
      */
@@ -100,7 +101,7 @@ public class RA2Activity extends SDLActivity {
         if (spec == null || spec.isEmpty()) {
             return;
         }
-        for (String entry : spec.split("[;\n]")) {
+        for (String entry : spec.split("[|\n]")) {
             int eq = entry.indexOf('=');
             if (eq <= 0) {
                 continue;

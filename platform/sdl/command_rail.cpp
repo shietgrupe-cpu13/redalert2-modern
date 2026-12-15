@@ -72,6 +72,8 @@ Config defaults()
 void clamp(Config &config)
 {
     config.zoom = clamp_int(config.zoom, 50, 200);
+    // The reference's compact rail size: smaller than the 78-point footprint, never larger.
+    config.scale = clamp_int(config.scale, 70, 100);
     if (config.opacity > 255) config.opacity = 255;
 }
 
@@ -89,6 +91,8 @@ Config parse(std::string const &value)
     }
     std::string zoom = field(fields, "zoom");
     if (!zoom.empty()) config.zoom = atoi(zoom.c_str());
+    std::string scale = field(fields, "scale");
+    if (!scale.empty()) config.scale = atoi(scale.c_str());
     std::string color = field(fields, "color");
     if (!color.empty()) config.color = (unsigned)strtoul(color.c_str(), nullptr, 16);
     std::string opacity = field(fields, "opacity");
@@ -132,6 +136,8 @@ std::string serialize(Config const &in)
     char number[32];
     snprintf(number, sizeof number, ";zoom=%d", config.zoom);
     value += number;
+    snprintf(number, sizeof number, ";scale=%d", config.scale);
+    value += number;
     snprintf(number, sizeof number, ";color=%08X", config.color);
     value += number;
     snprintf(number, sizeof number, ";opacity=%u", config.opacity);
@@ -148,7 +154,7 @@ std::string serialize(Config const &in)
 
 bool same(Config const &a, Config const &b)
 {
-    if (a.zoom != b.zoom || a.color != b.color || a.opacity != b.opacity || a.x != b.x || a.y != b.y
+    if (a.zoom != b.zoom || a.scale != b.scale || a.color != b.color || a.opacity != b.opacity || a.x != b.x || a.y != b.y
         || a.collapsed != b.collapsed || a.items.size() != b.items.size())
         return false;
     for (size_t i = 0; i < a.items.size(); ++i)

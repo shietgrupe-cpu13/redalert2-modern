@@ -50,6 +50,7 @@ void test_roundtrip()
     config.items[0].visible = false;
     config.items[3].visible = false;
     config.zoom = 140;
+    config.scale = 85;
     config.color = 0xFFC08040;
     config.opacity = 99;
     config.x = 12;
@@ -98,13 +99,19 @@ void test_clamped()
     CHECK(parse("zoom=10").zoom == 50);
     CHECK(parse("opacity=999").opacity == 255);
     CHECK(parse("zoom=137").zoom == 137);
+    // The rail's footprint scale: 70-100% (never larger than the reference size).
+    CHECK(parse("scale=10").scale == 70);
+    CHECK(parse("scale=200").scale == 100);
+    CHECK(parse("scale=85").scale == 85);
+    CHECK(defaults().scale == 100);
 }
 
 // The place, the collapsed state and the colour are read back.
 void test_fields()
 {
-    Config config = parse("zoom=80;color=FF112233;opacity=42;x=100;y=200;collapsed=1");
+    Config config = parse("zoom=80;scale=75;color=FF112233;opacity=42;x=100;y=200;collapsed=1");
     CHECK(config.zoom == 80);
+    CHECK(config.scale == 75);
     CHECK(config.color == 0xFF112233u);
     CHECK(config.opacity == 42);
     CHECK(config.x == 100);

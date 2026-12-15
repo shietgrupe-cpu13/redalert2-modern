@@ -95,6 +95,11 @@ const std::vector<Row> &rows()
          {"10", "6", "16"}, {"Normal", "High", "Low"}, true},
         {"camspeed", "Camera speed", "How far the map moves with the finger.",
          {"100", "50", "150", "200"}, {"100%", "50%", "150%", "200%"}, true},
+        // PLAN1 U5/U6: the three-finger overlay and the five-second log line are
+        // measurements; off by default so a player pays nothing for them (the benchmark
+        // runner turns them on with RA2_NATIVE_ENHANCEMENTS=perflog=on).
+        {"perflog", "Performance stats", "The three-finger overlay and its log line: FPS, game ticks, stage times.",
+         {"off", "on"}, {"Off", "On"}, true},
         {"edgescroll", "Edge scrolling", "The map scrolls by itself when the pointer stays at the picture's edge.",
          {"on", "off"}, {"On", "Off"}, true},
         {"haptics", "Haptics", "A short vibration when a held tap fires or two fingers tap.",
@@ -483,6 +488,12 @@ int ra2_enh_two_finger_clicks(void)
 {
     load();
     return current["twofinger"] == "rightclick";
+}
+// The measurement overlay and log line (PLAN1 U5): off unless chosen.
+int ra2_enh_perf_log(void)
+{
+    load();
+    return current["perflog"] == "on";
 }
 int ra2_enh_hold_ms(void)
 {

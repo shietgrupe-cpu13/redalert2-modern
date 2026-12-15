@@ -73,6 +73,16 @@ jobs:
           "$RUNNER_TEMP/perf_stats_test"
           g++ -std=c++17 -Wall -Wextra -o "$RUNNER_TEMP/zoom_steps_test" tests/zoom_steps_test.cpp
           "$RUNNER_TEMP/zoom_steps_test"
+          g++ -std=c++17 -Wall -Wextra -o "$RUNNER_TEMP/yr_ext_test" tests/yr_ext_test.cpp
+          "$RUNNER_TEMP/yr_ext_test"
+          g++ -std=c++17 -Wall -Wextra -o "$RUNNER_TEMP/yr_attacheffect_test" tests/yr_attacheffect_test.cpp
+          "$RUNNER_TEMP/yr_attacheffect_test"
+          g++ -std=c++17 -Wall -Wextra -o "$RUNNER_TEMP/yr_shield_test" tests/yr_shield_test.cpp
+          "$RUNNER_TEMP/yr_shield_test"
+          g++ -std=c++17 -Wall -Wextra -o "$RUNNER_TEMP/yr_trajectory_test" tests/yr_trajectory_test.cpp
+          "$RUNNER_TEMP/yr_trajectory_test"
+          g++ -std=c++17 -Wall -Wextra -o "$RUNNER_TEMP/yr_ini_inherit_test" tests/yr_ini_inherit_test.cpp
+          "$RUNNER_TEMP/yr_ini_inherit_test"
 
       - name: ccache
         run: |

@@ -1,0 +1,20 @@
+# menus-yr.txt + pan.txt shifted by 1200
+# One-finger pans during a skirmish (game pixels), a drag every 60 frames.
+# make-scripts.ps1 repeats this for a longer measured run.
+1300 tdown 500 400 1
+1302 tmove 480 400 1
+1304 tmove 460 400 1
+1306 tmove 440 400 1
+1308 tmove 420 400 1
+1310 tup 420 400 1
+1360 tdown 400 400 1
+1362 tmove 420 400 1
+1364 tmove 440 400 1
+1366 tmove 460 400 1
+1368 tmove 480 400 1
+1370 tup 480 400 1
+1420 tdown 500 420 1
+1422 tmove 500 400 1
+1424 tmove 500 380 1
+1426 tmove 500 360 1
+1430 tup 500 360 1

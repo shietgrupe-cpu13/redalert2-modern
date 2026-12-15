@@ -1,0 +1,14 @@
+# menus-yr.txt + zoomcheck.txt shifted by 1200
+# Zoom anchor and mapping checks in a skirmish: a mapcheck at 1x, after a zoom
+# in (1.37x), a zoom out (0.75x), a larger zoom (2.0x) and the minimum (0.5x).
+# The zoom lines carry the anchor error; mapcheck reports the round-trip error.
+1260 mapcheck
+1280 zoom 1.37 400 300
+1290 mapcheck
+1310 zoom 0.75 200 200
+1320 mapcheck
+1340 zoom 2.0 500 400
+1350 mapcheck
+1370 zoom 0.5 300 300
+1380 mapcheck
+1400 quit
