@@ -1,7 +1,7 @@
 # The arm64 Android build (NDK clang): configure and build ra2-native for arm64-v8a on a Linux runner.
 # The heavy work (the whole engine, the generated units and the link closure) runs here, never on the
 # development machine. Downloads (SDL3, llvm-mingw's Win32 headers) are cached between runs.
-name: android port priv
+name: android priv
 
 on:
   push:
@@ -14,7 +14,9 @@ on:
 
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progrshietgs:
+  cancel-in-progress: true
+
+jobs:
   arm64:
     runs-on: ubuntu-latest
     timeout-minutes: 150
@@ -73,6 +75,13 @@ concurrency:
           "$RUNNER_TEMP/perf_stats_test"
           g++ -std=c++17 -Wall -Wextra -I platform/sdl -o "$RUNNER_TEMP/mod_catalog_test" tests/mod_catalog_test.cpp
           "$RUNNER_TEMP/mod_catalog_test"
+          # The capability contract and strict boolean parsing, built three ways
+          # (PLANTOMODS M0.1): vanilla, Phobos-only and Ares+Phobos.
+          for mode in "" "-DRA2_CAP_PHOBOS=1" "-DRA2_CAP_PHOBOS=1 -DRA2_CAP_ARES=1"; do
+            g++ -std=c++17 -Wall -Wextra -I platform/sdl -I port/include $mode \
+              -o "$RUNNER_TEMP/capabilities_test" tests/capabilities_test.cpp
+            "$RUNNER_TEMP/capabilities_test"
+          done
           g++ -std=c++17 -Wall -Wextra -o "$RUNNER_TEMP/zoom_steps_test" tests/zoom_steps_test.cpp
           "$RUNNER_TEMP/zoom_steps_test"
           g++ -std=c++17 -Wall -Wextra -o "$RUNNER_TEMP/yr_ext_test" tests/yr_ext_test.cpp
@@ -269,6 +278,17 @@ concurrency:
           strings "$lib" | grep -q "Yuri's Revenge"   # one_game.cpp's game_name, only in the combined host
           strings "$lib" | grep -q "Red Alert 2"
           echo "the packaged libmain.so carries both games"
+      # The launcher's capability fields must agree with the native build: the same
+      # Gradle `extDir` input configures CMake and BuildConfig (PLANTOMODS M0.1).
+      - name: Verify the launcher capability descriptor
+        run: |
+          set -euo pipefail
+          bc=$(find android/app/build/generated/source/buildConfig -name BuildConfig.java | head -1)
+          echo "BuildConfig: $bc"
+          grep -q 'public static final boolean RA2_PHOBOS = true;' "$bc"
+          grep -q 'public static final boolean RA2_ARES = false;' "$bc"
+          grep -q 'public static final String RA2_BUILD_MODE = "phobos";' "$bc"
+          echo "the launcher descriptor matches the standard native capabilities"
       - name: Upload the Gradle log
         if: always()
         uses: actions/upload-artifact@v4
@@ -412,6 +432,17 @@ concurrency:
           export RA2_NM="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
           export RA2_CXXFILT="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-cxxfilt"
           cmake --build build/android-ares --target ra2yr-one -j 4 2>&1 | tee -a ares-log.txt
+      # The capability contract agreed with the configured build (PLANTOMODS M0.1):
+      # the YR host objects really compiled with both layers, and Ares's definition
+      # reached them (the combined host previously missed RA2_EXT_DEFINITIONS).
+      - name: Verify the Ares+Phobos capability definitions
+        run: |
+          set -euo pipefail
+          test -f build/android-ares/libmain.so
+          grep -q 'RA2_CAP_ARES=1' build/android-ares/build.ninja
+          grep -q 'RA2_CAP_PHOBOS=1' build/android-ares/build.ninja
+          grep -q 'RA2_HAVE_ARES=1' build/android-ares/build.ninja
+          echo "the Ares+Phobos build carries both capability definitions"
       - name: Upload the Ares+Phobos log
         if: always()
         uses: actions/upload-artifact@v4
@@ -488,6 +519,17 @@ concurrency:
           export RA2_NM="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
           export RA2_CXXFILT="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-cxxfilt"
           cmake --build build/android-combined --target ra2yr-one -j 4 2>&1 | tee -a combined-log.txt
+      # The standard combined build has Phobos and no Ares; the launcher's BuildConfig
+      # states the same facts from the same Gradle extension input (PLANTOMODS M0.1).
+      - name: Verify the standard capability definitions
+        run: |
+          set -euo pipefail
+          test -f build/android-combined/libmain.so
+          grep -q 'RA2_CAP_PHOBOS=1' build/android-combined/build.ninja
+          if grep -q 'RA2_CAP_ARES=1' build/android-combined/build.ninja; then
+            echo "a standard build advertised Ares"; exit 1
+          fi
+          echo "the standard combined build carries Phobos only"
       - name: Upload the combined log
         if: always()
         uses: actions/upload-artifact@v4
