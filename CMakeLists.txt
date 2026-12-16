@@ -78,6 +78,9 @@ endif()
 file(GLOB RA2_PORT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/port/src/*.cpp")
 add_library(ra2_port STATIC ${RA2_PORT_SOURCES})
 target_include_directories(ra2_port PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/port/include")
+# The extension layer's host side (port/src/yr_ext_host.cpp) includes the pure
+# headers of yr/glue (yr_ext.hpp and the registries).
+target_include_directories(ra2_port PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/yr/glue")
 target_compile_options(ra2_port PRIVATE -Wall -Wno-unused-parameter -Wno-unused-function)
 if(WIN32)
   # The x86_64 Windows build (cmake/llvm-mingw-x86_64.cmake): the port's Windows layer (platform/win).

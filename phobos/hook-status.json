@@ -1,0 +1,245 @@
+{
+ "hooks": {
+  "0x006F7D31": {
+   "note": "natively at a different seam: the shield absorbs the hit just before ObjectClass::Take_Damage (yr/fixups.json) instead of replacing the armor's Versus value",
+   "status": "implemented"
+  },
+  "0x006F9E50": {
+   "note": "natively at the same address: the AttachEffect and shield update in TechnoClass::AI (yr/glue/yr_ext_engine.cpp, batches B2/B3); the rest of Phobos's hook is not ported",
+   "status": "implemented"
+  },
+  "0x007CD810": {
+   "note": "IDA: inside start at 0x007CD80F +1 (Phobos init entry)",
+   "status": "mapped"
+  },
+  "0x007CD8EA": {
+   "note": "IDA: inside start at 0x007CD80F +219 (Phobos init entry)",
+   "status": "mapped"
+  },
+  "0x007E2098": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E212C": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E2268": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E2328": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E24A8": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E2544": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E2548": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E2564": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E2574": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E2668": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E2908": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E290C": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E339C": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E3F40": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E3FB4": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E417C": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E418C": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E4290": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E4610": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E85FC": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E8A24": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E8F34": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E8F38": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007E8F54": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007EB0CC": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007EB0DC": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007EB140": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007EB1AC": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007EB2F8": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007EB2FC": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007EB318": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007EB328": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007EB418": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007EB448": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007ECD8C": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007ECD98": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007ECDB4": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007ECDB8": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007ECDF4": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007F4A34": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007F4C00": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007F4C04": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007F4C20": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007F5024": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007F5A4C": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007F5CE4": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007F5CF4": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007F5D20": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007F5D58": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007F5E58": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007F5E60": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007F5F10": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007F5F14": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007F5F30": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007F5F40": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  },
+  "0x007F6030": {
+   "note": "IDA: .rdata data pointer (vtable/call pointer patch) - needs a source-level equivalent",
+   "status": "mapped"
+  }
+ },
+ "phobos_revision": "6878a4949cc54e19cf998b7b7656091779485d0f"
+}

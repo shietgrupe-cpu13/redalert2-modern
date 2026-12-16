@@ -85,13 +85,42 @@ if(WIN32)
     message(FATAL_ERROR "yr_sdk.py (mingw-i686) failed")
   endif()
 endif()
+# The engine extension (RA2_YR_EXTENSION, PLAN2.md: the Ares+Phobos configuration): a
+# source tree outside this one - kept separate for its own licence, never merged - whose
+# extension.cmake sets what it adds:
+#   RA2_EXT_FIXUPS      fixup rows applied after yr/fixups.json (one JSON file)
+#   RA2_EXT_APPENDS     glue .inc files the rows append
+#   RA2_EXT_SOURCES     .cpp files built with the YR units' dialect and headers
+#   RA2_EXT_INCLUDE_DIRS, RA2_EXT_DEFINITIONS   for the units and the host
+set(RA2_YR_EXTENSION "" CACHE PATH "An engine extension tree (e.g. ra2yr-ares) to build the YR engine with")
+set(RA2_EXT_FIXUPS "")
+set(RA2_EXT_APPENDS "")
+set(RA2_EXT_SOURCES "")
+set(RA2_EXT_INCLUDE_DIRS "")
+set(RA2_EXT_DEFINITIONS "")
+if(RA2_YR_EXTENSION)
+  if(NOT EXISTS "${RA2_YR_EXTENSION}/extension.cmake")
+    message(FATAL_ERROR "RA2_YR_EXTENSION=${RA2_YR_EXTENSION} has no extension.cmake")
+  endif()
+  set(RA2_EXT_DIR "${RA2_YR_EXTENSION}")
+  include("${RA2_YR_EXTENSION}/extension.cmake")
+  message(STATUS "Yuri's Revenge extension: ${RA2_YR_EXTENSION}")
+endif()
+set(ra2_ext_fixups "")
+if(RA2_EXT_FIXUPS)
+  set(ra2_ext_fixups --extra-fixups "${RA2_EXT_FIXUPS}")
+endif()
 execute_process(
   COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/yr/tools/yr_units.py" --out "${RA2_NATIVE_YR_GEN}"
+          ${ra2_ext_fixups}
   RESULT_VARIABLE ra2_yr_rc)
 if(ra2_yr_rc)
   message(FATAL_ERROR "yr_units.py failed")
 endif()
 file(GLOB ra2_yr_appends "${CMAKE_CURRENT_SOURCE_DIR}/yr/glue/*.inc")   # fixups.json "append" files
+if(RA2_YR_EXTENSION)
+  list(APPEND ra2_yr_appends ${RA2_EXT_APPENDS} ${RA2_EXT_FIXUPS} "${RA2_YR_EXTENSION}/extension.cmake")
+endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ra2_yr_appends}
   "${CMAKE_CURRENT_SOURCE_DIR}/yr/fixups.json" "${CMAKE_CURRENT_SOURCE_DIR}/yr/tools/yr_units.py"
   "${CMAKE_CURRENT_SOURCE_DIR}/yr/tools/yr_sdk.py" "${CMAKE_CURRENT_SOURCE_DIR}/yr/data/member_aliases.tsv"
@@ -99,6 +128,10 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ra2_yr_appends}
   "${CMAKE_CURRENT_SOURCE_DIR}/yr/tools/yr_coff.py" "${CMAKE_CURRENT_SOURCE_DIR}/tools/coff_asm_labels.py")
 include("${RA2_NATIVE_YR_GEN}/units.cmake")
 file(GLOB ra2_yr_glue CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/yr/glue/*.cpp")
+if(RA2_YR_EXTENSION)
+  # The extension's code builds with the YR units' dialect and headers, as the glue does.
+  list(APPEND ra2_yr_glue ${RA2_EXT_SOURCES})
+endif()
 set(ra2_yr_headers "SHELL:-idirafter ${RA2_NATIVE_YR_GEN}/mingw")
 if(WIN32)
   # COFF spellings of the Mach-O assembler labels in the units and the glue (cmake/windows.cmake).
@@ -126,7 +159,7 @@ target_compile_options(yr_units_objs PRIVATE ${ra2_yr_dialect_options}
   # copy per unit): zero-filled storage cannot carry the weak definitions weaken_duplicates.py
   # gives the repeats, so it goes in __DATA, where ld64 keeps the first.
   -fno-zero-initialized-in-bss)
-target_compile_definitions(yr_units_objs PRIVATE WIN32 _WIN32 __GNUC__=4 __GNUC_MINOR__=2 RA2_NATIVE_YR=1)
+target_compile_definitions(yr_units_objs PRIVATE WIN32 _WIN32 __GNUC__=4 __GNUC_MINOR__=2 RA2_NATIVE_YR=1 ${RA2_EXT_DEFINITIONS})
 if(WIN32)
   target_compile_options(yr_units_objs BEFORE PRIVATE "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/yr/sdk/yr_win_first.h")
 endif()
@@ -138,7 +171,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS" OR WIN32)
 endif()
 target_include_directories(yr_units_objs BEFORE PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/yr/sdk"
   "${RA2_NATIVE_YR_GEN}/hdr" "${RA2_NATIVE_YR_GEN}/hdr/vqalib" ${ra2_yr_glue_dir}
-  "${CMAKE_CURRENT_SOURCE_DIR}/port/include")
+  "${CMAKE_CURRENT_SOURCE_DIR}/port/include" ${RA2_EXT_INCLUDE_DIRS})
 if(ANDROID)
   # The wide-character shim made above (it must come before libc++'s <wchar.h>) and
   # the case shims of the Windows-spelled includes.
@@ -149,7 +182,7 @@ endif()
 # The host (platform/sdl), compiled again for this game.
 add_library(yr_host_objs OBJECT ${ra2_host_sources})
 target_link_libraries(yr_host_objs PRIVATE SDL3::SDL3 ra2_port)
-target_compile_definitions(yr_host_objs PRIVATE RA2_NATIVE_GAME=1 RA2_NATIVE_YR=1)
+target_compile_definitions(yr_host_objs PRIVATE RA2_NATIVE_GAME=1 RA2_NATIVE_YR=1 ${RA2_EXT_DEFINITIONS})
 
 # How the link tools read the objects (lane Y13: COFF on Windows, read in the Mach-O spelling).
 if(WIN32)

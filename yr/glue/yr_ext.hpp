@@ -6,12 +6,23 @@
 // Pure C++ (no game headers), so the host tests compile it alone.
 #pragma once
 
+#include <cctype>
 #include <cstdlib>
 #include <memory>
 #include <string>
 #include <vector>
 
 namespace yr_ext {
+
+// Type names are matched case-insensitively, as the engine's INI keys and
+// Phobos's _strcmpi do (declared first: Enumerable's templates use it).
+inline bool same_name(std::string const &a, std::string const &b)
+{
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i)
+        if (tolower((unsigned char)a[i]) != tolower((unsigned char)b[i])) return false;
+    return true;
+}
 
 // The INI source an extension reads from. The engine adapts CCINIClass to it; a
 // host test uses a map. A missing key gives the empty string (the caller's default).
@@ -71,7 +82,7 @@ public:
     T &find_or_create(std::string const &name)
     {
         for (auto &item : items_)
-            if (item->name == name) return *item;
+            if (same_name(item->name, name)) return *item;
         items_.push_back(std::make_unique<T>());
         items_.back()->name = name;
         return *items_.back();
@@ -79,10 +90,11 @@ public:
     T *find(std::string const &name) const
     {
         for (auto const &item : items_)
-            if (item->name == name) return item.get();
+            if (same_name(item->name, name)) return item.get();
         return nullptr;
     }
     T &at(size_t index) { return *items_[index]; }
+    T const &at(size_t index) const { return *items_[index]; }
     size_t size() const { return items_.size(); }
     void clear() { items_.clear(); }
     // Loads every entry of the section: name = the INI's value string.
@@ -155,6 +167,20 @@ inline unsigned parse_color(std::string const &text, unsigned fallback)
     unsigned long value = strtoul(hex.c_str(), &end, 16);
     if (!end || *end != 0) return fallback;
     return hex.size() == 6 ? (unsigned)(0xFF000000u | value) : (unsigned)value;
+}
+
+// A "1,2,3" style list of names: commas and/or spaces, empty entries dropped.
+inline std::vector<std::string> split_names(std::string const &text)
+{
+    std::vector<std::string> names;
+    for (size_t at = 0; at < text.size();) {
+        while (at < text.size() && (text[at] == ',' || text[at] == ' ' || text[at] == '\t')) ++at;
+        size_t end = at;
+        while (end < text.size() && text[end] != ',' && text[end] != ' ' && text[end] != '\t') ++end;
+        if (end > at) names.push_back(text.substr(at, end - at));
+        at = end;
+    }
+    return names;
 }
 
 template <>

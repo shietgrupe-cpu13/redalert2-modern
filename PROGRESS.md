@@ -577,3 +577,127 @@ dropped); the stages are the overlay's wall-time bands.
   the 1.0x crossing logged a 57 px anchor error (a stale pixel origin), and the
   pinch jumped up to 6x per event; the current tree reads the origin after its
   update, rebases impossible span jumps and slew-limits a frame's zoom to 8%.
+
+## Mod port batches (B1-B7)
+
+- **B1, INI and registries**: the extension layer's engine wiring is in
+  (`63a353f`). `yr_ext_registry.hpp` holds the armor type registry, seeded with
+  the engine's own names so index i is ArmorType i, extended by `[ArmorTypes]`
+  (`Name=<armor>` inherits that armor's multipliers). `EngineIniSource` adapts
+  `INIClass` (`Get_String`, `Entry_Count`/`Get_Entry`), and `YR_Ext_Load_Rules`
+  runs right after `Rule->Initialize(*RuleINI)` (a fixup of the scenario unit).
+  Host test: `tests/yr_ext_registry_test.cpp`. Device check: the
+  `ext: armor types ...` line read from the real rules INI.
+- **B2, AttachEffect**: the techno path hooks are wired through a C bridge.
+  The extension logic (registries, the per-type data, the per-techno side table
+  keyed by the techno's pointer) lives in `ra2_port` (`port/src/yr_ext_host.cpp`,
+  reached through `ra2port/yr_ext_host.h`), because the YR units define `_WIN32`
+  for the VC6 headers and libc++ then takes its MSVC/Windows configuration
+  against bionic and does not compile (reproduced locally with NDK 27:
+  `<vector>`/`<map>` fail in `locale_win32.h`, `<string>` alone is fine). The
+  unit side (`yr/glue/yr_ext_engine.cpp`) is C only: it passes `INIClass`
+  pointers, armor names and type names across. Hooks: attach on
+  `TechnoClass::Init` from the type's `AttachEffect.AttachTypes`, tick and
+  expiry on `TechnoClass::AI`, the armor multiplier on the damage seam in
+  `TechnoClass::Take_Damage`, and the entry erased in the destructor (fixups of
+  the techno unit). The overlay INI (`RA2_NATIVE_EXT_INI`, on Android through
+  the `ra2_env` intent extra) adds test or mod sections without touching the
+  user's rules. Host test: `tests/yr_ext_host_test.cpp` drives the bridge
+  (attach, halved damage, expiry, destroy, unknown type). Device check: spawn
+  MTNK with an attached effect from the overlay and read the
+  `ext: ... armor x0.50` line.
+
+## PLAN2 (authoritative since 2026-12-16)
+
+- PLAN2.md (commit f0215ed) supersedes the scheduling, architecture and release
+  policy of PLAN1/PHOBOS-PORT-PLAN/MOD-PORT-ROADMAP/CI-RUNBOOK where they
+  conflict. Integrate first; the full physical device campaign qualifies the
+  final integrated candidate. All APKs (Vanilla, Phobos, Ares+Phobos) are
+  private in RA2ModernFiles.
+- P0 batch (`1f319c0`): every APK now goes to the private `nightly` release in
+  RA2ModernFiles (read back and hashed before delivery is claimed; the token is
+  in that step's environment only); docs-only pushes skip the build; Gradle
+  dependency resolution retries a verified transient error (429/5xx/reset) up
+  to three times; `mod-inputs.yml` logs fixed labels only and validates write
+  access with a sentinel that is read back, deleted and verified gone (run
+  49691858503, success); the hook-status sidecar migrated to `phobos_revision`
+  + `hooks` (the 58 IDA notes kept, the 0x%08X key format fixed so they apply)
+  and the report now shows the pinned revision
+  `6878a4949cc54e19cf998b7b7656091779485d0f` and 2 implemented hooks.
+- B1/B5 batch (`9701d32`): custom armor reaches the live damage and threat
+  paths - `Armor_From_Name` resolves `[ArmorTypes]` names and every
+  warhead-versus-armor read in `combat.cpp`/`techno.cpp` goes through the
+  extension accessor, so no read indexes the engine's `Modifier[]` out of
+  bounds. Warheads are enumerated and cached at load. The extension layer is
+  opt-in (`RA2_NATIVE_EXTENSIONS`, default off: inert, no allocations or logs);
+  `yr_ext_source_release` drops the engine INI after the load pass; CI runs the
+  extension tests under ASan/UBSan.
+
+## Ares seam reconciliation and the zoom/rail batch (2026-12-16)
+
+- `6bbdeb5` (run 49715048688, four jobs green): the `ares-phobos` lane's first
+  real failure was configuration, not code - 16 fixup rows matched nothing once
+  the pinned Antares fixups were applied after ours, because ten of our rows had
+  already consumed the same original text. Those rows now carry
+  `skip_with_extension` and are left out only when an extension is configured
+  (the Phobos-only build is unchanged), so Ares's fuller logic applies at those
+  seams; the techno-destructor hook moved before the managers, out of the
+  `PlanningToken` block Ares edits. The pinned ra2yr-ares now configures,
+  compiles and links against our engine. Re-adding our AttachEffect tick at an
+  anchor Ares does not edit is the follow-up.
+- `4a7d5ea`+`d4c18bf` (run 49719398275, four jobs green): the pinch stopped
+  working through a backlog - `ZoomSteps` keeps at most `kKeep` (4) samples and
+  a direction reversal drops the other direction's waiting samples, so the zoom
+  tracks the fingers instead of replaying stale motion; each kept sample still
+  keeps its own midpoint anchor. A "Command rail size" row (100/85/70%) now
+  writes `command_rail::Config::scale`, which the rail had but nothing exposed.
+  Host test `tests/zoom_steps_test.cpp` covers the bound and the reversal.
+- `d4c18bf` APK (sha 4E2214B5...F232) installed with `adb install -r`, data
+  kept, launched without a crash, force-stopped: smoke test only, not the
+  physical zoom campaign.
+
+## Mods in the launcher (2026-12-16)
+
+- `fbd31b8`+`bcd35dd` (runs 49726454559 cancelled by the follow-up push,
+  49728083155 success, four jobs green): the portrait launcher has a
+  `04 / Mods` section - one row per `Mods/<name>` for the chosen game plus
+  vanilla, the chosen one marked IN USE, a summary under Play naming what
+  Play will start, and a per-game choice (`mod_ra2`/`mod_yr`, the keys
+  main.cpp reads) saved on the tap. `ModsCatalog.java` mirrors
+  `mod_catalog.hpp`/`mod_import.cpp` (the same `[Mod]` keys, nested root,
+  `Game=` filter, and the rule that a folder shipping `ares.dll` needs
+  Ares); a mod the build cannot run is marked and unselectable.
+  `tests/ModsCatalogTest.java` runs in CI with javac/java.
+- The layers are launcher switches (`ext_phobos`, `ext_ares`; `64b083b`,
+  run 49729957765, four jobs green): both default on. main.cpp checks a
+  mod's requirements against the switches (`off` counts as absent) and
+  turns the layer on for a mod's start (`RA2_NATIVE_EXTENSIONS`), so a
+  launcher start and an adb start agree; vanilla still starts with the
+  layer off. A layer switched off clears a selection that needs it. The
+  shipped APK has no Ares (`BUILD_ARES`/`kBuildOffersAres` false), so its
+  switch is disabled and Ares mods stay NEEDS ARES; an APK from the
+  ares-phobos lane defines `RA2_NATIVE_ARES` and gets both layers on.
+- APK `64b083b` (sha 24C661A5...F740) is verified in the private nightly
+  but not yet installed: the phone was off the wireless adb link when the
+  install ran (the earlier `d4c18bf` APK remains installed).
+
+## Session state (for a context compaction, 2026-12-16)
+
+1. Goal: native Phobos/Ares mod capabilities in this RA2/YR Android port,
+   batched B1-B7 (docs/MOD-PORT-ROADMAP.md, PHOBOS-PORT-PLAN.md), with real
+   device validation.
+2. Branch: android-port; last pushed 64b083b (run 49729957765, all four jobs
+   success, including the Ares+Phobos lane).
+3. Phone: POCO 2412DPC0AG, Android 17, arm64. Latest installed APK
+   4E2214B51660066D9398A72DCA202BD6FC78D255F1FEBFD519FAA6D765B0F232 (d4c18bf);
+   64b083b (24C661A5...F740, the Mods section + layer switches) is in the
+   private nightly and installs at the next adb connection - the phone was
+   off the wireless link at install time.
+   Settings: controls=mobile, twofinger=rightclick, zoomgestures=on, game=yr.
+4. Next step: install 64b083b and check the Mods section on the phone, then
+   re-add the AttachEffect tick (and the other seams marked
+   `skip_with_extension`) at anchors Ares does not edit.
+5. Rules: one CI run and one quiet watcher; extension state only in side
+   tables or parallel registries (never new members on saved engine classes);
+   Phobos is GPL and reusable, Ares/ra2yr-ares are BSD-4-Clause (never
+   combined into a distributed build), YRpp is reference-only.

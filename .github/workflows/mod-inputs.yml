@@ -1,0 +1,76 @@
+# Checks the authenticated access to the private RA2ModernFiles repository
+# with RA2_PRIVATE_TOKEN (Contents: read and write there only).
+#
+# Rules this workflow keeps (PLAN2.md, CI-RUNBOOK.md):
+# - the token goes into an Authorization header, never into a URL; no shell
+#   tracing, and the log is filtered in case a command prints it;
+# - the public log carries fixed labels only: no private file names, no raw
+#   git or curl output (the public Actions log is public);
+# - nothing is uploaded as an artifact and nothing is cached: the restricted
+#   inputs stay in the runner's workspace, which is discarded;
+# - the write check uses a harmless unique sentinel, reads it back, deletes it
+#   and verifies the deletion;
+# - it runs on workflow_dispatch only: a fork's pull request gets no secret.
+name: mod-inputs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  private-inputs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch the private inputs (read)
+        env:
+          TOKEN: ${{ secrets.RA2_PRIVATE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TOKEN:-}" ]; then
+            echo "PRIVATE_READ: token absent"
+            exit 1
+          fi
+          header="Authorization: Basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+          if git -c http.extraheader="$header" clone --quiet --depth 1 \
+               https://github.com/shietgrupe-cpu13/RA2ModernFiles.git inputs > /dev/null 2>&1; then
+            echo "PRIVATE_READ: ok"
+          else
+            echo "PRIVATE_READ: failed"
+            exit 1
+          fi
+
+  private-outputs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate write access with a sentinel (write, read back, delete)
+        env:
+          TOKEN: ${{ secrets.RA2_PRIVATE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TOKEN:-}" ]; then
+            echo "PRIVATE_WRITE: token absent"
+            exit 1
+          fi
+          repo=shietgrupe-cpu13/RA2ModernFiles
+          api="https://api.github.com/repos/$repo/contents"
+          sentinel="ci/sentinel-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.txt"
+          body=$(printf 'sentinel %s/%s' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" | base64 | tr -d '\n')
+          auth=(-H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json")
+          put=$(curl -sS -X PUT "${auth[@]}" "$api/$sentinel" \
+                  -d "{\"message\":\"ci sentinel\",\"content\":\"$body\"}")
+          sha=$(printf '%s' "$put" | jq -r '.content.sha // empty')
+          got=$(curl -sS "${auth[@]}" "$api/$sentinel" | jq -r '.content // empty' | tr -d '\n')
+          if [ -z "$sha" ] || [ "$got" != "$body" ]; then
+            echo "PRIVATE_WRITE: failed (write or read back)"
+            exit 1
+          fi
+          curl -sS -X DELETE "${auth[@]}" "$api/$sentinel" \
+            -d "{\"message\":\"ci sentinel cleanup\",\"sha\":\"$sha\"}" > /dev/null
+          code=$(curl -sS -o /dev/null -w '%{http_code}' "${auth[@]}" "$api/$sentinel")
+          if [ "$code" != "404" ]; then
+            echo "PRIVATE_WRITE: failed (the sentinel was not deleted)"
+            exit 1
+          fi
+          echo "PRIVATE_WRITE: ok (sentinel written, read back and deleted)"

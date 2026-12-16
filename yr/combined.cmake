@@ -170,6 +170,9 @@ endif()
 if(RA2_NATIVE_ONE_EXECUTABLE)
   add_library(ra2_one_port_objs OBJECT ${RA2_PORT_SOURCES})
   target_include_directories(ra2_one_port_objs PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/port/include")
+  # The extension layer's host side (port/src/yr_ext_host.cpp) includes yr/glue's
+  # pure headers, as ra2_port does in the top-level CMakeLists.txt.
+  target_include_directories(ra2_one_port_objs PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/yr/glue")
   target_compile_options(ra2_one_port_objs PRIVATE -Wall -Wno-unused-parameter -Wno-unused-function)
   target_link_libraries(ra2_one_port_objs PRIVATE SDL3::SDL3)
   set(ra2_one_engine_objects "")

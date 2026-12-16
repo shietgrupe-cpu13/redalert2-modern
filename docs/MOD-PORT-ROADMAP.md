@@ -1,8 +1,11 @@
 # Mod capabilities from Ares and Phobos: roadmap
 
 Status: audit and plan (2026-12-16). Sources read-only in `.reference/Ares`
-(mainline) and `.reference/Phobos` (`0.5.0.0-alpha1`). Both are GPL-3.0, as is
-this port: code reuse is license-compatible; keep their attribution.
+(mainline) and `.reference/Phobos` (`0.5.0.0-alpha1`). Phobos is GPL-3.0, as is
+this port: code reuse is license-compatible; keep its attribution. Ares (and
+ra2yr-ares) is BSD-4-Clause: its semantics may be studied and reimplemented
+independently, but its code is never copied into this GPL tree and a combined
+binary is personal-use only (PLAN2.md section 3.2).
 
 ## Why the approach differs from theirs
 
@@ -12,8 +15,11 @@ patch bytes. This port builds both engines from reconstructed source
 (`vendor/ra2-decomp`, `yr/glue`), so:
 
 - every hook becomes an edit of the engine function in source;
-- their `ExtData` side tables and the inline extension pointer are unnecessary:
-  fields can live on the real classes;
+- their `ExtData` side tables stay the model for extension state, but for a
+  different reason: new members on the engine's saved classes would break the
+  original-layout check and the save format, so extension state lives in
+  pointer-keyed side tables or parallel registries (yr/glue/yr_ext_map.hpp,
+  PLAN2.md section 4);
 - their save/checksum/copy-protection layers are not targets: this port has its
   own save format and platform.
 
@@ -49,7 +55,9 @@ registries, and the algorithms of the self-contained systems.
 ## Gates
 
 Each gate is small, independently reviewable, host-tested where possible, and
-device-checked before the next: the same evidence rules as PLAN1.
+carries CI evidence. Physical device qualification of the integrated candidate
+comes last (PLAN2.md section 0 and P5): a gate can be integrated but unvalidated
+on the device, and is never called device-validated without a device run.
 
 - **M0 - the foundation.** Typed INI fields in the YR engine's headers, an
   `Enumerable<T>` registry, and one existing type (armor types) moved onto it.

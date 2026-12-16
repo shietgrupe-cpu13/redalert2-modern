@@ -860,8 +860,11 @@ void rail_load()
     if (rail_loaded) return;
     rail_loaded = true;
     rail = command_rail::parse(settings_get("enh_rail"));
-    fprintf(stderr, "host: command rail %d shortcuts (zoom %d, at %d,%d%s)\n", (int)rail.items.size(), rail.zoom,
-            rail.x, rail.y, rail.collapsed ? ", collapsed" : "");
+    // The launcher's "Command rail size" row (the 70-100% the rail serializes).
+    int scale = atoi(settings_get("railscale").c_str());
+    if (scale >= 70 && scale <= 100) rail.scale = scale;
+    fprintf(stderr, "host: command rail %d shortcuts (zoom %d, scale %d, at %d,%d%s)\n", (int)rail.items.size(), rail.zoom,
+            rail.scale, rail.x, rail.y, rail.collapsed ? ", collapsed" : "");
 }
 void rail_save() { settings_put("enh_rail", command_rail::serialize(rail)); }
 

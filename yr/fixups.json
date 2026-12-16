@@ -186,6 +186,117 @@
    "why": "A timer object passed to a debug print's %ld (save and load): VC6 pushed the object's bytes and the format read the first four as its value (the timer's first field); the cast reads the same four bytes."
   },
   {
+   "file": "src/scenario.cpp",
+   "old": "Rule->Initialize(*RuleINI);",
+   "new": "Rule->Initialize(*RuleINI);\n\t{ extern void YR_Ext_Load_Rules(CCINIClass &); YR_Ext_Load_Rules(*RuleINI); }",
+   "why": "The extension layer's rules load pass (batch B1, PHOBOS-PORT-PLAN.md): the registries read the rules INI once Rule->Initialize has filled it (yr/glue/yr_ext_engine.cpp)."
+  },
+  {
+   "file": "src/techno.cpp",
+   "old": "void TechnoClass::Init(void)\n{\n",
+   "new": "void TechnoClass::Init(void)\n{\n\t{ extern void YR_Ext_Techno_Init(TechnoClass *); YR_Ext_Techno_Init(this); }\n",
+   "why": "The extension layer's techno creation hook (batch B2, PHOBOS-PORT-PLAN.md): the AttachEffect types the techno type lists are attached to the new techno (yr/glue/yr_ext_engine.cpp)."
+  },
+  {
+   "file": "src/techno.cpp",
+   "skip_with_extension": true,
+   "old": "void TechnoClass::AI(void)\n{\n",
+   "new": "void TechnoClass::AI(void)\n{\n\t{ extern void YR_Ext_Techno_AI(TechnoClass *); YR_Ext_Techno_AI(this); }\n",
+   "why": "The extension layer's per-frame techno update (batch B2): AttachEffect durations fall and the expired effects go."
+  },
+  {
+   "file": "src/techno.cpp",
+   "old": "\tResultType result = ObjectClass::Take_Damage(damage, distance, warhead, source, forced, no_crew, house);",
+   "new": "\t{ extern int YR_Ext_Techno_Damage(TechnoClass *, TechnoClass *, int); damage = YR_Ext_Techno_Damage(this, source, damage); }\n\tResultType result = ObjectClass::Take_Damage(damage, distance, warhead, source, forced, no_crew, house);",
+   "why": "The extension layer's damage seam (batches B2 and B3), after every engine check that can reject or zero the hit (the Iron Curtain, warping, the bunker, warhead immunities and alliances), so shields and AttachEffect armor only ever see damage the engine would apply; shields intercept first, then the armor multipliers."
+  },
+  {
+   "file": "src/techno.cpp",
+   "old": "\tif (CaptureManager != NULL) {\n\t\tdelete CaptureManager;\n",
+   "new": "\t{ extern void YR_Ext_Techno_Destroy(TechnoClass *); YR_Ext_Techno_Destroy(this); }\n\tif (CaptureManager != NULL) {\n\t\tdelete CaptureManager;\n",
+   "why": "The extension layer's side table is keyed by the techno's pointer: the entry is erased with the object, so a reused address never inherits stale AttachEffects. It goes after the PlanningToken block (the engine extension edits it) and before the managers."
+  },
+  {
+   "file": "src/weapon.cpp",
+   "old": "#include \"weapon.h\"",
+   "new": "#include \"weapon.h\"\nextern int YR_Ext_Armor_Index(char const *);",
+   "why": "The extension's armor index lookup is declared for the unit (batch B1; yr/glue/yr_ext_engine.cpp)."
+  },
+  {
+   "file": "src/weapon.cpp",
+   "old": "\tif (!name) return(ARMOR_NONE);\n",
+   "new": "\tif (!name) return(ARMOR_NONE);\n\t{ int custom = YR_Ext_Armor_Index(name); if (custom >= 0) return((ArmorType)custom); }\n",
+   "why": "A custom armor name ([ArmorTypes]) resolves to its extension index before the engine's own list; the engine's names still return -1 there, so their indices keep their meaning (batch B1)."
+  },
+  {
+   "file": "src/combat.cpp",
+   "old": "#include \"combat.h\"",
+   "new": "#include \"combat.h\"\nextern double YR_Ext_Warhead_Versus(WarheadTypeClass const *, int);",
+   "why": "The extension-aware warhead multiplier is declared for the unit (batches B2/B5)."
+  },
+  {
+   "file": "src/combat.cpp",
+   "skip_with_extension": true,
+   "old": "\tdamage = (int)(damage * warhead->Modifier[armor]);",
+   "new": "\tdamage = (int)(damage * YR_Ext_Warhead_Versus(warhead, armor));",
+   "why": "A custom armor index is beyond the engine's Modifier[] array: the accessor reads the engine's entries itself and the extension's from the host's Versus table (batch B5)."
+  },
+  {
+   "file": "src/techno.cpp",
+   "old": "#include \"techno.h\"",
+   "new": "#include \"techno.h\"\nextern double YR_Ext_Warhead_Versus(WarheadTypeClass const *, int);",
+   "why": "The extension-aware warhead multiplier is declared for the unit's armor reads (batches B1/B5)."
+  },
+  {
+   "file": "src/techno.cpp",
+   "skip_with_extension": true,
+   "old": "secondary->WarheadPtr->Modifier[techno->TClass->Armor]",
+   "new": "YR_Ext_Warhead_Versus(secondary->WarheadPtr, techno->TClass->Armor)",
+   "why": "Every warhead-versus-armor read goes through the accessor, so a custom armor index never indexes the engine's Modifier[] array out of bounds (batch B1/B5)."
+  },
+  {
+   "file": "src/techno.cpp",
+   "skip_with_extension": true,
+   "old": "primary->WarheadPtr->Modifier[techno->TClass->Armor]",
+   "new": "YR_Ext_Warhead_Versus(primary->WarheadPtr, techno->TClass->Armor)",
+   "why": "The same accessor for the primary weapon's warhead (batch B1/B5)."
+  },
+  {
+   "file": "src/techno.cpp",
+   "skip_with_extension": true,
+   "old": "weapon->WarheadPtr->Modifier[object->TClass->Armor]",
+   "new": "YR_Ext_Warhead_Versus(weapon->WarheadPtr, object->TClass->Armor)",
+   "why": "The same accessor (batch B1/B5)."
+  },
+  {
+   "file": "src/techno.cpp",
+   "skip_with_extension": true,
+   "old": "weapon->WarheadPtr->Modifier[techno->Techno_Type_Class()->Armor]",
+   "new": "YR_Ext_Warhead_Versus(weapon->WarheadPtr, techno->Techno_Type_Class()->Armor)",
+   "why": "The same accessor (batch B1/B5)."
+  },
+  {
+   "file": "src/techno.cpp",
+   "skip_with_extension": true,
+   "old": "weapon->WarheadPtr->Modifier[attacker->Techno_Type_Class()->Armor]",
+   "new": "YR_Ext_Warhead_Versus(weapon->WarheadPtr, attacker->Techno_Type_Class()->Armor)",
+   "why": "The same accessor (batch B1/B5)."
+  },
+  {
+   "file": "src/techno.cpp",
+   "skip_with_extension": true,
+   "old": "target_warhead->Modifier[ttype->Armor]",
+   "new": "YR_Ext_Warhead_Versus(target_warhead, ttype->Armor)",
+   "why": "Target acquisition's threat estimate reads the warhead multiplier of the target's armor through the accessor (batch B1/B5)."
+  },
+  {
+   "file": "src/techno.cpp",
+   "skip_with_extension": true,
+   "old": "my_weapon->WarheadPtr->Modifier[target->Class_Of()->Armor]",
+   "new": "YR_Ext_Warhead_Versus(my_weapon->WarheadPtr, target->Class_Of()->Armor)",
+   "why": "The same accessor in the threat estimate (batch B1/B5)."
+  },
+  {
    "file": "src/netshare.cpp",
    "append": "netshare_native.inc",
    "why": "LBSaveSelections (0x005E5F10, the network lists' kept selections) is unmatched in the YR tree; a native draft from gamemd.exe's code (lane YW, LAN). Lane N6: also the Choose Map dialog procedure (0x005E6920, the tree's FUN_005E6920, declared and never defined: Choose Map in a skirmish was a link-closure trap), text adopted from a later ra2-decomp."
@@ -2006,6 +2117,7 @@
   },
   {
    "file": "src/xsurface.cpp",
+   "skip_with_extension": true,
    "old": "\tshort * buffer = (short *)Lock();\n\n\tshort * bottom_right = &buffer[pitch * bottom + point.X + pt.X];",
    "new": "\tshort * buffer = (short *)Lock();\n\tif (buffer == NULL) {\n\t\treturn(false);\n\t}\n\n\tshort * bottom_right = &buffer[pitch * bottom + point.X + pt.X];",
    "why": "The port: DSurface::Lock returns NULL when the window is not in focus (Restore_Surface's !WindowedMode && !GameInFocus check), and the port keeps rendering the menu while unfocused, so Draw_Ellipse wrote through NULL (device SIGSEGV, fault address 0x13689e). On Windows the game never draws while unfocused, so the original has no check; Put_Pixel checks its lock, and Draw_Ellipse returns Unlock()'s result, so false is the failure result the function already has."

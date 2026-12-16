@@ -95,6 +95,10 @@ const std::vector<Row> &rows()
          {"10", "6", "16"}, {"Normal", "High", "Low"}, true},
         {"camspeed", "Camera speed", "How far the map moves with the finger.",
          {"100", "50", "150", "200"}, {"100%", "50%", "150%", "200%"}, true},
+        // PLAN2/PLAN1 U4: the SKEYS command rail's size beside the map
+        // (command_rail::Config::scale, read in host.cpp rail_load).
+        {"railscale", "Command rail size", "The shortcuts rail beside the map, smaller or larger.",
+         {"100", "85", "70"}, {"100%", "85%", "70%"}, false},
         // PLAN1 U5/U6: the three-finger overlay and the five-second log line are
         // measurements; off by default so a player pays nothing for them (the benchmark
         // runner turns them on with RA2_NATIVE_ENHANCEMENTS=perflog=on).
