@@ -218,7 +218,7 @@ public class RailEditorActivity extends Activity {
         content.addView(header);
         content.addView(label("Move the rail in-game by dragging its top grip. Drag the bottom-right corner to resize the whole rail; tap the top grip to collapse it. "
                 + "Tile zoom changes only the tiles. "
-                + "A control group is recalled by a tap, assigned by holding it, centred by a quick double tap.", 11, MUTED, false));
+                + "A control group is assigned by a tap and recalled by holding it. Hold it again quickly to center the view.", 11, MUTED, false));
 
         // The live preview: the rail at its chosen scale.
         LinearLayout previewBox = panel();

@@ -49,6 +49,22 @@ std::string field(std::vector<std::string> const &fields, char const *name)
 
 }  // namespace
 
+int group_number(char const *id)
+{
+    if (!id) return 0;
+    for (int n = 1; n <= 10; ++n) {
+        char name[4];
+        snprintf(name, sizeof name, "c%d", n);
+        if (strcmp(id, name) == 0) return n;
+    }
+    return 0;
+}
+
+GroupAction group_action(unsigned long long held_ms)
+{
+    return held_ms >= 500 ? GroupAction::recall : GroupAction::assign;
+}
+
 std::vector<Shortcut> const &catalog()
 {
     static std::vector<Shortcut> const list(std::begin(kCatalog), std::end(kCatalog));

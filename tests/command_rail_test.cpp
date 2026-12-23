@@ -31,6 +31,25 @@ bool has(Config const &config, char const *id, bool *visible = nullptr)
 }
 
 // The first-run rail: every catalog shortcut once, shown, in catalog order.
+void test_groups()
+{
+    char id[8];
+    for (int n = 1; n <= 10; ++n) {
+        std::snprintf(id, sizeof id, "c%d", n);
+        CHECK(group_number(id) == n);
+        CHECK(find(id) != nullptr);
+    }
+    CHECK(group_number(nullptr) == 0);
+    CHECK(group_number("c0") == 0);
+    CHECK(group_number("c11") == 0);
+    CHECK(group_number("c1extra") == 0);
+    CHECK(group_number("fire") == 0);
+    CHECK(group_action(0) == GroupAction::assign);
+    CHECK(group_action(499) == GroupAction::assign);
+    CHECK(group_action(500) == GroupAction::recall);
+    CHECK(group_action(2000) == GroupAction::recall);
+}
+
 void test_defaults()
 {
     Config config = defaults();
@@ -127,6 +146,7 @@ void test_fields()
 
 int main()
 {
+    test_groups();
     test_defaults();
     test_roundtrip();
     test_empty_is_defaults();

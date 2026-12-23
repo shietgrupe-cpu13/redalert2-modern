@@ -209,8 +209,7 @@ int rail_tile = -1;
 float rail_down_x = 0, rail_down_y = 0, rail_last_y = 0, rail_origin_x = 0, rail_origin_y = 0;
 int rail_origin_scale = 100;
 bool rail_moved = false;
-Uint64 rail_down_ms = 0;          // a tile's press: a hold (500 ms) assigns its group
-constexpr Uint64 kRailAssignMs = 500;
+Uint64 rail_down_ms = 0;          // a group tap assigns; a hold recalls
 void press_toggle(int i);
 void press_key(SDL_Keycode key, SDL_Scancode code, const char *name);
 void hold_modifier(int vk, bool on);
@@ -961,35 +960,19 @@ int rail_at(float wx, float wy)
     if (row < 0 || index >= (int)rail_visible().size()) return kRailBodyHit;
     return index;
 }
-// A control-group tile (c1-c10) as the game binds it: tap recalls, a hold assigns (Ctrl+digit),
-// and a quick double tap centres (the game's own double-press). The digit of C10 is 0.
-bool rail_group_key(int index, SDL_Keycode *key, SDL_Scancode *code, int *digit)
+// Dispatch the game's group commands directly. This keeps C10 distinct from a
+// keyboard digit and avoids modifier/key-release timing and user key bindings.
+extern "C" __attribute__((weak)) int ra2_native_control_group(int, int) { return 0; }
+void rail_group_release(int index, Uint64 held_ms)
 {
     std::vector<int> shown = rail_visible();
-    if (index < 0 || index >= (int)shown.size()) return false;
-    char const *id = rail.items[shown[index]].id;
-    if (id[0] != 'c' || id[1] < '0' || id[1] > '9') return false;
-    int n = atoi(id + 1);
-    *digit = n == 10 ? 0 : n;
-    *key = *digit == 0 ? SDLK_0 : (SDL_Keycode)('0' + *digit);
-    *code = *digit == 0 ? SDL_SCANCODE_0 : (SDL_Scancode)(SDL_SCANCODE_1 + *digit - 1);
-    return true;
-}
-void rail_group_assign(int index)
-{
-    SDL_Keycode key;
-    SDL_Scancode code;
-    int digit = 0;
-    if (!rail_group_key(index, &key, &code, &digit)) return;
-    // Ctrl+digit assigns the group. A held Ctrl (Fire, A-Move) is not released afterwards: it
-    // belongs to its toggle.
-    bool ctrl_held = toggles[kFireToggle].on || toggles[kAttackMove].on;
-    if (!ctrl_held) hold_modifier(0x11, true);
-    char name[40];
-    snprintf(name, sizeof name, "Ctrl+%d (assign group)", digit);
-    press_key(key, code, name);
-    if (!ctrl_held) hold_modifier(0x11, false);
-    fprintf(stderr, "host: rail group %d assigned\n", digit);
+    if (index < 0 || index >= (int)shown.size()) return;
+    int group = command_rail::group_number(rail.items[shown[index]].id);
+    if (!group) return;
+    bool assign = command_rail::group_action(held_ms) == command_rail::GroupAction::assign;
+    int handled = ra2_native_control_group(group, assign ? 1 : 0);
+    fprintf(stderr, "host: C%d %s %s\n", group, assign ? "assign" : "recall",
+            handled ? "sent" : "ignored");
 }
 void rail_tapped(int index)
 {
@@ -1005,14 +988,7 @@ void rail_tapped(int index)
     else if (!strcmp(id, "guard")) press_toggle(kGuardItem);
     else if (!strcmp(id, "keys")) press_toggle(kKeysToggle);
     else if (!strcmp(id, "esc")) press_toggle(kEscItem);
-    else if (id[0] == 'c' && id[1] >= '0' && id[1] <= '9') {
-        int n = atoi(id + 1);
-        int digit = n == 10 ? 0 : n;
-        char name[24];
-        snprintf(name, sizeof name, "%d (control group)", digit);
-        press_key(digit == 0 ? SDLK_0 : (SDL_Keycode)('0' + digit),
-                  digit == 0 ? SDL_SCANCODE_0 : (SDL_Scancode)(SDL_SCANCODE_1 + digit - 1), name);
-    }
+
 }
 void draw_rail(float density)
 {
@@ -2032,10 +2008,13 @@ void finger_event(SDL_TouchFingerEvent const &f, Uint32 type)
                         rail.y = (int)placed.y;
                         rail_save();
                     } else if (!rail_moved && rail_tile >= 0 && type == SDL_EVENT_FINGER_UP) {
-                        // A control group held 500 ms is assigned; a tap recalls it (a quick
-                        // second tap is the game's double press: centre on the group).
-                        if (SDL_GetTicks() - rail_down_ms >= kRailAssignMs) rail_group_assign(rail_tile);
-                        else rail_tapped(rail_tile);
+                        std::vector<int> shown = rail_visible();
+                        if (rail_tile < (int)shown.size() &&
+                            command_rail::group_number(rail.items[shown[rail_tile]].id)) {
+                            rail_group_release(rail_tile, SDL_GetTicks() - rail_down_ms);
+                        } else {
+                            rail_tapped(rail_tile);
+                        }
                     }
                     rail_grab = RailGrab::none;
                 }

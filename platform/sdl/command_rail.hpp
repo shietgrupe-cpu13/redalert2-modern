@@ -45,6 +45,12 @@ struct Config {
 // plus the standard control-group number keys).
 std::vector<Shortcut> const &catalog();
 Shortcut const *find(char const *id);
+// C1-C10 use the game's group numbers 1-10. Other shortcuts return 0.
+int group_number(char const *id);
+// A short tap assigns; a hold recalls the group on release.
+enum class GroupAction { assign, recall };
+GroupAction group_action(unsigned long long held_ms);
+
 // The first-run configuration: the existing toolbar's actions and the ten control groups.
 Config defaults();
 // Parse the "enh_rail" settings value ("" or garbage gives the defaults; unknown ids are

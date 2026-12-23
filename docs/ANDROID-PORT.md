@@ -102,7 +102,7 @@ fixed toggle column: a fixed-width column of shortcuts (Fire, Move, Add, A-Move,
 Deploy, Guard, C1-C10, Keys, Esc) whose order, visibility, tile zoom, colour and
 opacity are edited in the launcher's rail editor and stored as the enh_rail value of
 the same settings file; the grip drags it, a grip tap collapses it, the body scrolls,
-and a tile tap dispatches. The rail is hit-tested before the battlefield gestures and
+and a tile tap dispatches. C1-C10 assign the current selection on a tap and recall it on a hold. An empty selection leaves the group unchanged. A quick repeated hold centers the view. The rail is hit-tested before the battlefield gestures and
 never follows a battlefield zoom.
 
 Verified on the device (POCO X7 Pro, Android 17, arm64): the app starts with the game

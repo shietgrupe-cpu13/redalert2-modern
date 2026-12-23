@@ -29,6 +29,8 @@
 #include "mouse.h"
 #include "shapebtn.h"
 #include "session.h"
+#include "techno.h"
+#include "house.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -226,5 +228,31 @@ extern "C" int ra2_native_hide_game_cursor(void)
 {
     if (!MouseCursor) return 0;
     if (!MouseCursor->Is_Hidden()) MouseCursor->Hide_Mouse();
+    return 1;
+}
+
+// Mobile C1-C10 use the same group commands as the YR keyboard. Keep an
+// existing group when the player taps with no eligible selection.
+void __fastcall Group_Assign(int group);
+void __fastcall FUN_007311C0(int group);  // YR's group select command
+
+extern "C" int ra2_native_control_group(int group, int assign)
+{
+    if (group < 1 || group > 10 || !TacticalMap || IgnoreInput) return 0;
+    if (assign) {
+        bool selected = false;
+        for (int i = 0; i < Technos.Count(); ++i) {
+            TechnoClass * t = Technos[i];
+            if (t && !t->IsInLimbo && t->IsSelected && t->House &&
+                (Session.Type == GAME_NORMAL ? t->House->IsPlayerControl : t->House->Is_Player_Control())) {
+                selected = true;
+                break;
+            }
+        }
+        if (!selected) return 0;
+        Group_Assign(group);
+    } else {
+        FUN_007311C0(group);
+    }
     return 1;
 }
