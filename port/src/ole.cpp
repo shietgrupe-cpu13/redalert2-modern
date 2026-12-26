@@ -33,7 +33,8 @@ struct IClassFactoryPort : IUnknownPort {
     virtual HRESULT LockServer(BOOL lock) = 0;
 };
 
-std::mutex com_lock;
+std::mutex &com_lock_() { static std::mutex *m = new std::mutex; return *m; }
+#define com_lock (com_lock_())
 std::map<GUID, IClassFactoryPort *> &factories() { static std::map<GUID, IClassFactoryPort *> f; return f; }
 std::map<DWORD, GUID> &cookies() { static std::map<DWORD, GUID> c; return c; }
 DWORD next_cookie = 1;

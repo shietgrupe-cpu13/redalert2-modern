@@ -66,7 +66,8 @@ struct WNDCLASSA_PORT {
     const char *lpszMenuName, *lpszClassName;
 };
 
-std::mutex queue_lock;
+std::mutex &queue_lock_() { static std::mutex *m = new std::mutex; return *m; }
+#define queue_lock (queue_lock_())
 std::deque<MSG> queue;
 std::map<std::string, WNDPROC> classes;
 std::map<std::string, void *> class_icons;   // RegisterClassA's hIcon per class (the main window's icon)

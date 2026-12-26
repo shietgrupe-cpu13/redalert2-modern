@@ -1044,6 +1044,7 @@ public class ModShellActivity extends Activity {
                               String gameOptionsEnv, String menuAction) {
         Intent intent = new Intent(this, RA2Activity.class);
         intent.putExtra(RA2Activity.EXTRA_ANDROID_GAME, gameArg);
+        intent.putExtra(RA2Activity.EXTRA_MOD_SHELL, true);
         if (skirmishLaunchPath != null && !skirmishLaunchPath.isEmpty()) {
             intent.putExtra(RA2Activity.EXTRA_SKIRMISH_LAUNCH, skirmishLaunchPath);
         }

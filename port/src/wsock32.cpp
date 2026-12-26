@@ -98,7 +98,8 @@ uint16_t ipx_first_port()
 }
 const uint16_t ipx_base_port = ipx_first_port();
 struct IpxSocket { uint16_t number = 0; };
-std::mutex ipx_lock;
+std::mutex &ipx_lock_() { static std::mutex *m = new std::mutex; return *m; }
+#define ipx_lock (ipx_lock_())
 std::map<SOCKET, IpxSocket> ipx_sockets;
 uint16_t ipx_port = 0;          // this game's UDP port (0: not claimed yet)
 int ipx_reserve = -1;           // holds the claimed port until the game binds its socket

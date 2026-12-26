@@ -209,5 +209,8 @@ Rolling wave log continuing from [PROGRESS.md](PROGRESS.md) (baseline: `integrat
   - `yr/glue/yr_mod_skirmish_spawn.cpp`: set `scen_idx = -1; Session.Options.ScenarioIndex = -1; Session.Skirmish.ScenIndex = -1;` on the `direct_map_ok` fast-path, and `remove(path);` immediately after reading & closing `mod_skirmish_launch.ini`.
   - `yr/fixups.json` (`src/scenario.cpp`): guarded `Start_Scenario`'s `Session.Scenarios[Session.Options.ScenarioIndex]` lookup with bounds + non-NULL check.
   - `android/app/src/main/java/io/github/ra2native/RA2/RA2Activity.java`: verified `new File(skirmishPath).isFile()` before exporting `RA2_NATIVE_SKIRMISH_LAUNCH` and cleared `EXTRA_SKIRMISH_LAUNCH` from the `Intent` after applying it so a recreation/auto-restart never replays a stale skirmish launch.
-- **Verification:** Pending CI & `B22` publish.
+- **Verification:**
+  - `python tools/preflight.py --python`: `preflight: ok` (467 units emitted).
+  - `python yr/tools/check_fixups.py`: exit 0 (`src/scenario.cpp` row `ok 1`).
+  - Android CI run `51928299773` (`2794cff`): `arm64`, `combined`, `apk`, and `ModShellConfigTest` all green; published as top-of-page pre-release **`B22`** on `shietgrupe-cpu13/RA2ModernFiles` (`RA2Native-phobos-2794cffa480a.apk`, `71,598,914` bytes, SHA-256 `6c2d5a6b7074406c34b1abb43f482213a54cf87fa0698a2d026ef0c6f47d3d76`).
 

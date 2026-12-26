@@ -801,6 +801,8 @@ int main(int argc, char **argv)
     bool return_to_launcher = launcher_return && !strcmp(launcher_return, "1");
 #endif
     Uint64 started_ms = SDL_GetTicks();
+    const char *ms_env = getenv("RA2_NATIVE_MOD_SHELL");
+    bool mod_shell_return = (ms_env && *ms_env == '1');
     for (int serial = 0;; ++serial) {
         Engine e;
 #if RA2_NATIVE_ONE_EXECUTABLE
@@ -821,7 +823,7 @@ int main(int argc, char **argv)
         setenv("RA2_NATIVE_PROGRESS_LOG", "1", 1);
 #endif
         host.window = window;
-        host.skip_intro = first ? 0 : 1;
+        host.skip_intro = (first && !mod_shell_return) ? 0 : 1;
         host.toggle_label = game == RA2_ENGINE_YR ? "Play Red Alert 2" : "Play Yuri's Revenge";
         if (!scripts.empty()) {
             std::string script = serial < (int)scripts.size() ? scripts[serial] : "";
@@ -848,6 +850,14 @@ int main(int argc, char **argv)
         start_linked(game);
 #endif
         int code = e.main((int)engine_args.size() - 1, engine_args.data(), &host);
+        if (!host.swap && mod_shell_return) {
+            fprintf(stderr, "one-game: %s ended (%d): returning to Android Mod Shell\n", game_name(game), code);
+            fflush(stderr);
+            if (host.stop_threads) host.stop_threads();
+            if (host.window) SDL_DestroyWindow((SDL_Window *)host.window);
+            SDL_Quit();
+            return 0;
+        }
         // iOS (lane P106): Exit Game goes back to the launcher (an iOS app does not end itself, and
         // returning from main left a black screen, Scout1281): the engine ends as after a toggle.
         // RA2_NATIVE_LAUNCHER_RETURN=1 does the same on the Mac and Windows (tests; there Exit Game ends
@@ -855,12 +865,12 @@ int main(int argc, char **argv)
         if (!host.swap && return_to_launcher) {
             fprintf(stderr, "one-game: %s ended (%d): back to the launcher\n", game_name(game), code);
             window = host.window;
+            if (host.stop_threads) host.stop_threads();
 #if RA2_NATIVE_ONE_EXECUTABLE
             finalize_linked(game);
 #else
             finalize_engine(e);
 #endif
-            if (host.stop_threads) host.stop_threads();
             if (!run_launcher((SDL_Window *)window)) {
                 SDL_Quit();
                 return 0;
@@ -880,18 +890,17 @@ int main(int argc, char **argv)
             return code;
         }
         window = host.window;
+        // Stop engine threads BEFORE static destructors run so background threads never
+        // lock a destroyed mutex (FORTIFY SIGABRT).
+        if (host.stop_threads) {
+            int left = host.stop_threads();
+            if (left) fprintf(stderr, "one-game: %s left %d thread(s) running\n", game_name(game), left);
+        }
 #if RA2_NATIVE_ONE_EXECUTABLE
         finalize_linked(game);
 #else
         finalize_engine(e);
 #endif
-        // Then its threads (lane Y9): the exit handlers have asked its own to end (Prog_End's
-        // Kill_Mouse_Thread); the timers and the port's threads it left are ended here, so none
-        // runs into the game's next start (a reset of its data in place, ra2yr-one).
-        if (host.stop_threads) {
-            int left = host.stop_threads();
-            if (left) fprintf(stderr, "one-game: %s left %d thread(s) running\n", game_name(game), left);
-        }
         if (host.swap != 2) game = game == RA2_ENGINE_YR ? RA2_ENGINE_RA2 : RA2_ENGINE_YR;   // 2: the same again (a mod chosen)
         if (persist) write_setting("game", game_key(game));
         fprintf(stderr, "one-game: swap: %s next\n", game_name(game));

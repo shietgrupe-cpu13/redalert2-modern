@@ -238,7 +238,8 @@ struct DirListing {
     std::chrono::steady_clock::time_point checked;
     std::map<std::string, std::string> by_folded;   // lower-case name -> real name
 };
-std::mutex dir_cache_lock;
+std::mutex &dir_cache_lock_() { static std::mutex *m = new std::mutex; return *m; }
+#define dir_cache_lock (dir_cache_lock_())
 std::map<std::string, DirListing> dir_cache;
 unsigned dir_generation = 1;
 // The folders the port just resolved a path to write in, and when (Scout1281). host_path_write
@@ -774,7 +775,8 @@ const Host *host() { return current_host; }
 namespace {
 std::atomic<bool> pause_wanted{false};
 std::atomic<bool> holding{false};
-std::mutex game_clock_lock;
+std::mutex &game_clock_lock_() { static std::mutex *m = new std::mutex; return *m; }
+#define game_clock_lock (game_clock_lock_())
 uint64_t held_since_ns = 0;      // monotonic time the hold began (0: not held)
 uint64_t held_total_ns = 0;      // time spent in earlier holds
 }
