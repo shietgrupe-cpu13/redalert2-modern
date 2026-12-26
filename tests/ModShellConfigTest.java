@@ -51,6 +51,11 @@ public final class ModShellConfigTest {
                             + "[btnOptions]\nText=Options\nIdleTexture=MainMenu/button.png\n");
             writePng(new File(tmp, "Resources/MyTheme/MainMenu/mainmenubg.png"));
             writePng(new File(tmp, "Resources/MyTheme/gamelobbybg.png"));
+            writePng(new File(tmp, "Resources/MyTheme/optionsbg.png"));
+            writeText(new File(tmp, "Resources/MyTheme/MainMenuTheme.ogg"), "OGG");
+            writeText(new File(tmp, "Resources/MyTheme/button.wav"), "WAV");
+            writeText(new File(tmp, "Resources/MyTheme/checkbox.wav"), "WAV");
+            writeText(new File(tmp, "Resources/return.wav"), "WAV");
             writePng(new File(tmp, "Resources/MyTheme/MainMenu/skirmish.png"));
             writePng(new File(tmp, "Resources/MyTheme/MainMenu/skirmish_c.png"));
             writePng(new File(tmp, "Resources/MyTheme/MainMenu/button.png"));
@@ -82,6 +87,9 @@ public final class ModShellConfigTest {
             check(cfg.windowBorderColor == 0xFF2828, "Theme WindowBorderColor overridden");
             check(cfg.labelColor == 0xFFFFF0, "Theme UILabelColor overridden");
             check(cfg.mainMenuBg != null && cfg.lobbyBg != null, "backgrounds resolved");
+            check(cfg.optionsBg != null, "optionsbg resolved");
+            check(cfg.menuMusic != null, "menuMusic resolved");
+            check(cfg.sfxButton != null && cfg.sfxCheckbox != null && cfg.sfxReturn != null, "UI SFX resolved");
             check(cfg.skirmishIdle != null && cfg.backIdle != null, "self-labeled buttons resolved");
             check(cfg.optionsIdle == null, "blank frame with Text= rejected as self-labeled");
             check(cfg.buttonFrameIdle != null, "blank frame resolved separately");
@@ -131,6 +139,24 @@ public final class ModShellConfigTest {
             opts.put("chkMultiEng", "true");
             opts.put("cmbTechMode", "1");
             check(ModShellConfig.formatGameOptionsEnv(opts).equals("chkMultiEng=true,cmbTechMode=1"), "env formatted");
+
+            // Test patchIniSection updates existing keys, adds missing keys/sections, preserves others
+            File iniFile = new File(tmp, "RA2MD.ini");
+            writeText(iniFile, "[Video]\nScreenWidth=1280\n[Sound]\nScoreVolume=0.50\n");
+            Map<String, Map<String, String>> patch = new LinkedHashMap<>();
+            Map<String, String> snd = new LinkedHashMap<>();
+            snd.put("ScoreVolume", "0.80");
+            snd.put("SoundVolume", "0.70");
+            patch.put("Sound", snd);
+            Map<String, String> opt = new LinkedHashMap<>();
+            opt.put("ScrollRate", "4");
+            patch.put("Options", opt);
+            check(ModShellConfig.patchIniSection(iniFile, patch), "patchIniSection succeeded");
+            ModShellConfig.IniDoc patched = ModShellConfig.readIni(iniFile);
+            check(patched.get("Video", "ScreenWidth", "").equals("1280"), "unrelated section preserved");
+            check(patched.get("Sound", "ScoreVolume", "").equals("0.80"), "existing key updated");
+            check(patched.get("Sound", "SoundVolume", "").equals("0.70"), "missing key added");
+            check(patched.get("Options", "ScrollRate", "").equals("4"), "missing section added");
 
             System.out.println("ModShellConfigTest: all checks passed");
         } finally {

@@ -5,7 +5,9 @@ import java.io.BufferedInputStream;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -145,10 +147,15 @@ final class ModShellConfig {
     final int windowBorderColor;
     final int labelColor;
 
-    // Art assets (nullable)
+    // Art & audio assets (nullable)
     final File mainMenuBg;
     final File lobbyBg;
+    final File optionsBg;
     final File logoPng;
+    final File menuMusic;
+    final File sfxButton;
+    final File sfxCheckbox;
+    final File sfxReturn;
     final File buttonFrameIdle;
     final File buttonFrameHover;
     final File skirmishIdle;
@@ -176,7 +183,8 @@ final class ModShellConfig {
     private ModShellConfig(
             File modDir, String title, String themeFolder, String mapsIniRel,
             int bgColor, int panelBorderColor, int windowBorderColor, int labelColor,
-            File mainMenuBg, File lobbyBg, File logoPng,
+            File mainMenuBg, File lobbyBg, File optionsBg, File logoPng,
+            File menuMusic, File sfxButton, File sfxCheckbox, File sfxReturn,
             File buttonFrameIdle, File buttonFrameHover,
             File skirmishIdle, File skirmishHover,
             File campaignIdle, File campaignHover,
@@ -197,7 +205,12 @@ final class ModShellConfig {
         this.labelColor = labelColor;
         this.mainMenuBg = mainMenuBg;
         this.lobbyBg = lobbyBg;
+        this.optionsBg = optionsBg;
         this.logoPng = logoPng;
+        this.menuMusic = menuMusic;
+        this.sfxButton = sfxButton;
+        this.sfxCheckbox = sfxCheckbox;
+        this.sfxReturn = sfxReturn;
         this.buttonFrameIdle = buttonFrameIdle;
         this.buttonFrameHover = buttonFrameHover;
         this.skirmishIdle = skirmishIdle;
@@ -273,6 +286,27 @@ final class ModShellConfig {
         }, "gamelobbybg");
         if (lobbyBg == null) lobbyBg = mainMenuBg;
 
+        File optionsBg = resolveBgAsset(modDir, themeFolder, new String[]{
+                "optionsbg.png", "MainMenu/optionsbg.png", "options.png"
+        }, "optionsbg");
+        if (optionsBg == null) optionsBg = lobbyBg;
+
+        File menuMusic = resolveFirstThemeFile(modDir, themeFolder, new String[]{
+                "MainMenuTheme.ogg", "MainMenuTheme.mp3", "MainMenuTheme.wav", "MainMenuTheme.wma",
+                "MainMenu/MainMenuTheme.ogg", "MainMenu/MainMenuTheme.mp3",
+                "MainMenu/MainMenuTheme.wav", "MainMenu/MainMenuTheme.wma",
+                "theme.ogg", "theme.mp3", "theme.wav", "music.ogg", "music.mp3"
+        });
+        File sfxButton = resolveFirstThemeFile(modDir, themeFolder, new String[]{
+                "MainMenu/button.wav", "button.wav"
+        });
+        File sfxCheckbox = resolveFirstThemeFile(modDir, themeFolder, new String[]{
+                "checkbox.wav"
+        });
+        File sfxReturn = resolveFirstThemeFile(modDir, themeFolder, new String[]{
+                "return.wav"
+        });
+
         File logoPng = findValidPng(modDir, "Resources/splashScreen.png");
         if (logoPng == null && !themeFolder.isEmpty()) {
             logoPng = findValidPng(modDir, "Resources/" + themeFolder + "/splashScreen.png");
@@ -327,7 +361,8 @@ final class ModShellConfig {
         return new ModShellConfig(
                 modDir, title, themeFolder, mapsIniRel,
                 palette[0], palette[1], palette[2], palette[3],
-                mainMenuBg, lobbyBg, logoPng,
+                mainMenuBg, lobbyBg, optionsBg, logoPng,
+                menuMusic, sfxButton, sfxCheckbox, sfxReturn,
                 frameIdle, frameHover,
                 sk[0], sk[1], ca[0], ca[1], lg[0], lg[1], op[0], op[1], ex[0], ex[1], bk[0], bk[1],
                 sides, randomSideIcon, colors, checks, dropdowns, gameModes, maps);
@@ -685,6 +720,14 @@ final class ModShellConfig {
         return (hit != null && hit.isFile()) ? hit : null;
     }
 
+    private static File resolveFirstThemeFile(File modDir, String themeFolder, String[] rels) {
+        for (String rel : rels) {
+            File f = resolveThemeFile(modDir, themeFolder, rel);
+            if (f != null && f.isFile() && f.length() > 0) return f;
+        }
+        return null;
+    }
+
     private static File resolveThemePng(File modDir, String themeFolder, String rel) {
         File f = resolveThemeFile(modDir, themeFolder, rel);
         return (f != null && isValidPng(f)) ? f : null;
@@ -895,5 +938,106 @@ final class ModShellConfig {
             // Best-effort INI parse.
         }
         return doc;
+    }
+
+    /**
+     * Patches specific keys inside named INI sections while preserving all other sections,
+     * comments, and keys untouched. Missing sections/keys are appended cleanly.
+     */
+    static boolean patchIniSection(File file, Map<String, Map<String, String>> updates) {
+        if (file == null || updates == null || updates.isEmpty()) return false;
+        File parent = file.getParentFile();
+        if (parent != null && !parent.isDirectory()) parent.mkdirs();
+
+        Map<String, String> secNameByLower = new LinkedHashMap<>();
+        Map<String, Map<String, String>> pendingBySecLower = new LinkedHashMap<>();
+        Map<String, Map<String, String>> keyNameBySecLower = new LinkedHashMap<>();
+        for (Map.Entry<String, Map<String, String>> e : updates.entrySet()) {
+            String sl = e.getKey().toLowerCase(Locale.ROOT);
+            secNameByLower.put(sl, e.getKey());
+            Map<String, String> p = new LinkedHashMap<>();
+            Map<String, String> kn = new LinkedHashMap<>();
+            for (Map.Entry<String, String> kv : e.getValue().entrySet()) {
+                String kl = kv.getKey().toLowerCase(Locale.ROOT);
+                p.put(kl, kv.getValue());
+                kn.put(kl, kv.getKey());
+            }
+            pendingBySecLower.put(sl, p);
+            keyNameBySecLower.put(sl, kn);
+        }
+
+        List<String> outLines = new ArrayList<>();
+        String curSecLower = "";
+        Set<String> seenSections = new HashSet<>();
+        if (file.isFile()) {
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    String trimmed = line.trim();
+                    if (trimmed.startsWith("[") && trimmed.endsWith("]") && trimmed.length() >= 2) {
+                        // Flush remaining keys for the section we are leaving.
+                        flushPendingKeys(outLines, curSecLower, pendingBySecLower, keyNameBySecLower);
+                        curSecLower = trimmed.substring(1, trimmed.length() - 1).trim().toLowerCase(Locale.ROOT);
+                        seenSections.add(curSecLower);
+                        outLines.add(line);
+                        continue;
+                    }
+                    Map<String, String> pending = pendingBySecLower.get(curSecLower);
+                    if (pending != null && !pending.isEmpty()) {
+                        int eq = line.indexOf('=');
+                        if (eq > 0) {
+                            String rawKey = line.substring(0, eq).trim();
+                            String kl = rawKey.toLowerCase(Locale.ROOT);
+                            if (pending.containsKey(kl)) {
+                                String newVal = pending.remove(kl);
+                                outLines.add(rawKey + "=" + newVal);
+                                continue;
+                            }
+                        }
+                    }
+                    outLines.add(line);
+                }
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
+        flushPendingKeys(outLines, curSecLower, pendingBySecLower, keyNameBySecLower);
+
+        for (Map.Entry<String, Map<String, String>> e : pendingBySecLower.entrySet()) {
+            String sl = e.getKey();
+            Map<String, String> rem = e.getValue();
+            if (rem.isEmpty() || seenSections.contains(sl)) continue;
+            if (!outLines.isEmpty() && !outLines.get(outLines.size() - 1).isEmpty()) {
+                outLines.add("");
+            }
+            outLines.add("[" + secNameByLower.get(sl) + "]");
+            Map<String, String> kn = keyNameBySecLower.get(sl);
+            for (Map.Entry<String, String> kv : rem.entrySet()) {
+                outLines.add(kn.get(kv.getKey()) + "=" + kv.getValue());
+            }
+            rem.clear();
+        }
+
+        try (OutputStreamWriter w = new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8)) {
+            for (String l : outLines) {
+                w.write(l);
+                w.write('\n');
+            }
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static void flushPendingKeys(List<String> outLines, String secLower,
+                                         Map<String, Map<String, String>> pendingBySecLower,
+                                         Map<String, Map<String, String>> keyNameBySecLower) {
+        Map<String, String> pending = pendingBySecLower.get(secLower);
+        if (pending == null || pending.isEmpty()) return;
+        Map<String, String> kn = keyNameBySecLower.get(secLower);
+        for (Map.Entry<String, String> kv : pending.entrySet()) {
+            outLines.add(kn.get(kv.getKey()) + "=" + kv.getValue());
+        }
+        pending.clear();
     }
 }

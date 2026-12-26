@@ -11,7 +11,12 @@ import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.media.AudioAttributes;
+import android.media.MediaPlayer;
+import android.media.SoundPool;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
@@ -31,14 +36,17 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -69,18 +77,31 @@ public class ModShellActivity extends Activity {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Random rng = new Random();
 
+    private enum ViewMode { MENU, LOBBY, OPTIONS }
+
     private ModShellConfig cfg;
     private String gameArg = "yr";
     private FrameLayout root;
-    private boolean showingLobby = false;
+    private ViewMode viewMode = ViewMode.MENU;
+    private View launchOverlay;
     // Restored after Android recreates this activity (e.g. its process ended while the game ran):
     // the player comes back to the screen they launched from (Skirmish Lobby or Main Menu).
     private boolean restoreLobby = false;
     private static final String STATE_LOBBY = "ra2_shell_lobby";
 
-    // Decoded backgrounds and faction flags cached across menu <-> lobby swaps
+    // Theme music & UI SFX
+    private MediaPlayer musicPlayer;
+    private SoundPool soundPool;
+    private int sfxBtnId;
+    private int sfxChkId;
+    private int sfxRetId;
+    private boolean musicEnabled = true;
+    private boolean sfxEnabled = true;
+
+    // Decoded backgrounds and faction flags cached across menu <-> lobby <-> options swaps
     private Bitmap mainBgBmp;
     private Bitmap lobbyBgBmp;
+    private Bitmap optionsBgBmp;
     private Bitmap logoBmp;
     private Bitmap previewBmp;
     private Bitmap randomFlagBmp;
@@ -163,6 +184,14 @@ public class ModShellActivity extends Activity {
             Bitmap mBg = decodeBounded(loaded.mainMenuBg, 1920);
             Bitmap lBg = (loaded.lobbyBg != null && loaded.lobbyBg.equals(loaded.mainMenuBg))
                     ? mBg : decodeBounded(loaded.lobbyBg, 1920);
+            Bitmap oBg;
+            if (loaded.optionsBg != null && loaded.optionsBg.equals(loaded.lobbyBg)) {
+                oBg = lBg != null ? lBg : mBg;
+            } else if (loaded.optionsBg != null && loaded.optionsBg.equals(loaded.mainMenuBg)) {
+                oBg = mBg;
+            } else {
+                oBg = decodeBounded(loaded.optionsBg, 1920);
+            }
             Bitmap lg = decodeBounded(loaded.logoPng, 1024);
             Bitmap rFlag = decodeBounded(loaded.randomSideIcon, 96);
             List<Bitmap> sFlags = new ArrayList<>(loaded.sides.size());
@@ -178,10 +207,15 @@ public class ModShellActivity extends Activity {
                 cfg = loaded;
                 mainBgBmp = mBg;
                 lobbyBgBmp = lBg != null ? lBg : mBg;
+                optionsBgBmp = oBg != null ? oBg : lobbyBgBmp;
                 logoBmp = lg;
                 randomFlagBmp = rFlag;
                 sideFlagBmps.clear();
                 sideFlagBmps.addAll(sFlags);
+                musicEnabled = prefs().getBoolean("shell_music", true);
+                sfxEnabled = prefs().getBoolean("shell_sfx", true);
+                initSoundEffects();
+                if (musicEnabled) startMenuMusic();
                 selectedMode = loaded.gameModes.get(0);
                 String savedMode = prefs().getString("mode", "");
                 for (String gm : loaded.gameModes) {
@@ -207,8 +241,12 @@ public class ModShellActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (showingLobby) {
+        if (viewMode == ViewMode.LOBBY) {
+            playSfxReturn();
             saveLobbyPrefs();
+            showMainMenu();
+        } else if (viewMode == ViewMode.OPTIONS) {
+            playSfxReturn();
             showMainMenu();
         } else {
             super.onBackPressed();
@@ -218,18 +256,37 @@ public class ModShellActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        outState.putBoolean(STATE_LOBBY, showingLobby);
+        outState.putBoolean(STATE_LOBBY, viewMode == ViewMode.LOBBY);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        hideSystemUi();
+        if (launchOverlay != null && root != null) {
+            root.removeView(launchOverlay);
+            launchOverlay = null;
+        }
+        if (cfg != null && musicEnabled) {
+            startMenuMusic();
+        }
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        if (showingLobby) saveLobbyPrefs();
+        if (viewMode == ViewMode.LOBBY) saveLobbyPrefs();
+        pauseMenuMusic();
     }
 
     @Override
     protected void onDestroy() {
+        releaseAudio();
         recyclePreview();
+        if (optionsBgBmp != null && optionsBgBmp != lobbyBgBmp && optionsBgBmp != mainBgBmp) {
+            optionsBgBmp.recycle();
+        }
+        optionsBgBmp = null;
         if (lobbyBgBmp != null && lobbyBgBmp != mainBgBmp) {
             lobbyBgBmp.recycle();
         }
@@ -286,7 +343,7 @@ public class ModShellActivity extends Activity {
     // ------------------------------------------------------------------
 
     private void showMainMenu() {
-        showingLobby = false;
+        viewMode = ViewMode.MENU;
         root.removeAllViews();
 
         // Fullscreen mod artwork
@@ -368,17 +425,17 @@ public class ModShellActivity extends Activity {
         sidebar.addView(header);
 
         sidebar.addView(buildMenuButton("SKIRMISH", cfg.skirmishIdle, cfg.skirmishHover, true,
-                v -> showSkirmishLobby()));
+                v -> { playSfxButton(); showSkirmishLobby(); }));
         sidebar.addView(buildMenuButton("CAMPAIGN", cfg.campaignIdle, cfg.campaignHover, false,
-                v -> launchEngine(null, null, null, "campaign")));
+                v -> { playSfxButton(); launchEngine(null, null, null, "campaign"); }));
         sidebar.addView(buildMenuButton("LOAD GAME", cfg.loadGameIdle, cfg.loadGameHover, false,
-                v -> launchEngine(null, null, null, "load")));
+                v -> { playSfxButton(); launchEngine(null, null, null, "load"); }));
         sidebar.addView(buildMenuButton("OPTIONS", cfg.optionsIdle, cfg.optionsHover, false,
-                v -> launchEngine(null, null, null, "options")));
+                v -> { playSfxButton(); showOptionsView(); }));
         sidebar.addView(buildMenuButton("CLASSIC MENU", null, null, false,
-                v -> launchEngine(null, null, null, null)));
+                v -> { playSfxButton(); launchEngine(null, null, null, null); }));
         sidebar.addView(buildMenuButton("EXIT", cfg.exitIdle, cfg.exitHover, false,
-                v -> finish()));
+                v -> { playSfxReturn(); finish(); }));
 
         FrameLayout.LayoutParams mwLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT,
@@ -450,7 +507,7 @@ public class ModShellActivity extends Activity {
     // ------------------------------------------------------------------
 
     private void showSkirmishLobby() {
-        showingLobby = true;
+        viewMode = ViewMode.LOBBY;
         root.removeAllViews();
 
         if (lobbyBgBmp != null) {
@@ -629,6 +686,7 @@ public class ModShellActivity extends Activity {
         bottomBar.setPadding(0, dp(8), 0, 0);
 
         TextView backBtn = smallButton("BACK", false, v -> {
+            playSfxReturn();
             saveLobbyPrefs();
             showMainMenu();
         });
@@ -1042,6 +1100,11 @@ public class ModShellActivity extends Activity {
 
     private void launchEngine(String skirmishLaunchPath, String gameMode,
                               String gameOptionsEnv, String menuAction) {
+        pauseMenuMusic();
+        showLaunchOverlay(skirmishLaunchPath != null && selectedMap != null
+                ? ("Launching " + selectedMap.name + "\u2026")
+                : (menuAction != null ? ("Opening " + menuAction + "\u2026") : "Launching\u2026"));
+
         Intent intent = new Intent(this, RA2Activity.class);
         intent.putExtra(RA2Activity.EXTRA_ANDROID_GAME, gameArg);
         intent.putExtra(RA2Activity.EXTRA_MOD_SHELL, true);
@@ -1058,6 +1121,458 @@ public class ModShellActivity extends Activity {
             intent.putExtra(RA2Activity.EXTRA_MENU_ACTION, menuAction);
         }
         startActivity(intent);
+    }
+
+    // ------------------------------------------------------------------
+    // View 3: Full Mod-Themed Adaptive Options Screen
+    // ------------------------------------------------------------------
+
+    private File modRa2IniFile() {
+        File ext = getExternalFilesDir(null);
+        if (ext == null) ext = getFilesDir();
+        return new File(ext, "Game/YR/Mods/" + cfg.modDir.getName() + "/RA2MD.INI");
+    }
+
+    private File launcherSettingsFile() {
+        File internal = new File(getFilesDir(), "RA2Native/settings");
+        if (Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()) {
+            File dir = new File(Environment.getExternalStorageDirectory(), "Documents/Ra2Native");
+            if (dir.isDirectory() || dir.mkdirs()) return new File(dir, "settings");
+        }
+        File dir = internal.getParentFile();
+        if (dir != null && !dir.isDirectory()) dir.mkdirs();
+        return internal;
+    }
+
+    private Map<String, String> readKeyValues(File file) {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (file == null || !file.isFile()) return out;
+        try (FileInputStream in = new FileInputStream(file)) {
+            byte[] buf = new byte[(int) Math.min(file.length(), 1 << 20)];
+            int n = in.read(buf);
+            for (String line : new String(buf, 0, Math.max(n, 0), StandardCharsets.UTF_8).split("\n")) {
+                int eq = line.indexOf('=');
+                if (eq > 0) out.put(line.substring(0, eq).trim(), line.substring(eq + 1).trim());
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    private void writeKeyValues(File file, Map<String, String> map) {
+        try {
+            File dir = file.getParentFile();
+            if (dir != null && !dir.isDirectory()) dir.mkdirs();
+            StringBuilder sb = new StringBuilder();
+            for (Map.Entry<String, String> e : map.entrySet()) {
+                sb.append(e.getKey()).append('=').append(e.getValue()).append('\n');
+            }
+            try (FileOutputStream out = new FileOutputStream(file)) {
+                out.write(sb.toString().getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void showOptionsView() {
+        viewMode = ViewMode.OPTIONS;
+        root.removeAllViews();
+
+        Bitmap bgBmp = optionsBgBmp != null ? optionsBgBmp : lobbyBgBmp;
+        if (bgBmp != null) {
+            ImageView bg = new ImageView(this);
+            bg.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            bg.setImageBitmap(bgBmp);
+            root.addView(bg, matchParent());
+        } else {
+            root.setBackgroundColor(rgb(cfg.bgColor, 255));
+        }
+        View scrim = new View(this);
+        scrim.setBackgroundColor(0xA8000000);
+        root.addView(scrim, matchParent());
+
+        File ra2IniFile = modRa2IniFile();
+        ModShellConfig.IniDoc ra2Ini = ra2IniFile.isFile() ? ModShellConfig.readIni(ra2IniFile) : new ModShellConfig.IniDoc();
+        File settingsFile = launcherSettingsFile();
+        Map<String, String> settings = readKeyValues(settingsFile);
+
+        int initScore = parsePercent(ra2Ini.get("Sound", "ScoreVolume", "0.70"), 70);
+        int initSfx = parsePercent(ra2Ini.get("Sound", "SoundVolume", "0.80"), 80);
+        int initVoice = parsePercent(ra2Ini.get("Sound", "VoiceVolume", "0.90"), 90);
+        int initScroll = clampInt(parseIntSafe(ra2Ini.get("Options", "ScrollRate", "3"), 3), 0, 6);
+        int initDetail = clampInt(parseIntSafe(ra2Ini.get("Options", "DetailLevel", "2"), 2), 0, 2);
+        boolean initTooltips = !"no".equalsIgnoreCase(ra2Ini.get("Options", "ToolTips", "yes"))
+                && !"0".equals(ra2Ini.get("Options", "ToolTips", "1"));
+
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setPadding(dp(12), dp(10), dp(12), dp(10));
+        root.addView(outer, matchParent());
+
+        TextView header = new TextView(this);
+        header.setText(cfg.title + " \u2014 Options");
+        header.setTextColor(rgb(cfg.windowBorderColor, 255));
+        header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        header.setTypeface(Typeface.DEFAULT_BOLD);
+        header.setPadding(0, 0, 0, dp(8));
+        outer.addView(header);
+
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.HORIZONTAL);
+        outer.addView(body, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // LEFT PANE: Audio & Display
+        LinearLayout leftPane = makeOptionPane();
+        LinearLayout.LayoutParams lpLeft = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.5f);
+        lpLeft.rightMargin = dp(8);
+        body.addView(leftPane, lpLeft);
+        ScrollView leftScroll = new ScrollView(this);
+        LinearLayout leftList = new LinearLayout(this);
+        leftList.setOrientation(LinearLayout.VERTICAL);
+        leftScroll.addView(leftList);
+        leftPane.addView(leftScroll, matchParent());
+
+        leftList.addView(sectionHeader("AUDIO & DISPLAY"));
+        CheckBox cbMenuMusic = addOptionCheck(leftList, "Mod Menu Music", musicEnabled);
+        cbMenuMusic.setOnCheckedChangeListener((b, chk) -> {
+            musicEnabled = chk;
+            playSfxCheck();
+            if (chk) startMenuMusic();
+            else pauseMenuMusic();
+        });
+        CheckBox cbMenuSfx = addOptionCheck(leftList, "UI Click Sounds", sfxEnabled);
+        cbMenuSfx.setOnCheckedChangeListener((b, chk) -> {
+            sfxEnabled = chk;
+            if (chk) playSfxCheck();
+        });
+
+        SeekBar sbMusic = addLabeledSeekBar(leftList, "In-Game Music Volume", 100, initScore, "%");
+        SeekBar sbSfx = addLabeledSeekBar(leftList, "In-Game SFX Volume", 100, initSfx, "%");
+        SeekBar sbVoice = addLabeledSeekBar(leftList, "In-Game Voice Volume", 100, initVoice, "%");
+        SeekBar sbScroll = addLabeledSeekBar(leftList, "Scroll Speed", 6, initScroll, "");
+        Spinner spDetail = addLabeledSpinner(leftList, "Detail Level", Arrays.asList("Low", "Medium", "High"), initDetail);
+        CheckBox cbTooltips = addOptionCheck(leftList, "In-Game Tooltips", initTooltips);
+        Spinner spScaling = addLabeledSpinner(leftList, "Display Scaling", Arrays.asList("Sharp", "Smooth"),
+                "smooth".equals(settings.get("enh_scaling")) ? 1 : 0);
+        CheckBox cbVsync = addOptionCheck(leftList, "VSync", "on".equals(settings.get("enh_vsync")));
+        CheckBox cbHdVeh = addOptionCheck(leftList, "HD Vehicles", "on".equals(settings.get("enh_hdvehicles")));
+
+        // RIGHT PANE: Controls & Shell
+        LinearLayout rightPane = makeOptionPane();
+        body.addView(rightPane, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.5f));
+        ScrollView rightScroll = new ScrollView(this);
+        LinearLayout rightList = new LinearLayout(this);
+        rightList.setOrientation(LinearLayout.VERTICAL);
+        rightScroll.addView(rightList);
+        rightPane.addView(rightScroll, matchParent());
+
+        rightList.addView(sectionHeader("CONTROLS & SHELL"));
+        String curCtrl = settings.getOrDefault("enh_controls", "mobile");
+        boolean isPc = "classic".equals(curCtrl) || "modern".equals(curCtrl);
+        Spinner spProfile = addLabeledSpinner(rightList, "Control Profile",
+                Arrays.asList("Mobile (Touch)", "PC (Mouse)"), isPc ? 1 : 0);
+        Spinner spModMenu = addLabeledSpinner(rightList, "Mod Menu Mode",
+                Arrays.asList("CnCNet Shell", "Classic Menu"),
+                "classic".equals(settings.get("enh_modmenu")) ? 1 : 0);
+        List<String> camVals = Arrays.asList("50", "100", "150", "200");
+        int camIdx = Math.max(0, camVals.indexOf(settings.getOrDefault("enh_camspeed", "100")));
+        Spinner spCam = addLabeledSpinner(rightList, "Camera Speed",
+                Arrays.asList("50%", "100%", "150%", "200%"), camIdx);
+        Spinner spTwo = addLabeledSpinner(rightList, "Two-Finger Tap",
+                Arrays.asList("Right Click", "Nothing"),
+                "none".equals(settings.get("enh_twofinger")) ? 1 : 0);
+        CheckBox cbZoom = addOptionCheck(rightList, "Pinch Zoom", !"off".equals(settings.get("enh_zoomgestures")));
+        CheckBox cbEdge = addOptionCheck(rightList, "Edge Scrolling", !"off".equals(settings.get("enh_edgescroll")));
+        CheckBox cbTapAgain = addOptionCheck(rightList, "Tap Again to Deploy", !"off".equals(settings.get("enh_tapagain")));
+        CheckBox cbDoubleTap = addOptionCheck(rightList, "Double-Tap Type Select", !"off".equals(settings.get("enh_doubletap")));
+        CheckBox cbHaptics = addOptionCheck(rightList, "Haptics", "on".equals(settings.get("enh_haptics")));
+        CheckBox cbPerf = addOptionCheck(rightList, "Performance Stats", "on".equals(settings.get("enh_perflog")));
+
+        // Bottom Bar
+        LinearLayout bottomBar = new LinearLayout(this);
+        bottomBar.setOrientation(LinearLayout.HORIZONTAL);
+        bottomBar.setGravity(Gravity.CENTER_VERTICAL);
+        bottomBar.setPadding(0, dp(8), 0, 0);
+
+        bottomBar.addView(smallButton("BACK", false, v -> {
+            playSfxReturn();
+            showMainMenu();
+        }), new LinearLayout.LayoutParams(dp(110), dp(42)));
+
+        View spacer1 = new View(this);
+        bottomBar.addView(spacer1, new LinearLayout.LayoutParams(0, 1, 1f));
+
+        TextView classicBtn = smallButton("CLASSIC OPTIONS", false, v -> {
+            playSfxButton();
+            launchEngine(null, null, null, "options");
+        });
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(dp(160), dp(42));
+        cLp.rightMargin = dp(8);
+        bottomBar.addView(classicBtn, cLp);
+
+        bottomBar.addView(smallButton("SAVE & APPLY", true, v -> {
+            playSfxButton();
+            prefs().edit()
+                    .putBoolean("shell_music", cbMenuMusic.isChecked())
+                    .putBoolean("shell_sfx", cbMenuSfx.isChecked())
+                    .apply();
+
+            Map<String, Map<String, String>> iniPatch = new LinkedHashMap<>();
+            Map<String, String> snd = new LinkedHashMap<>();
+            snd.put("ScoreVolume", String.format(Locale.US, "%.2f", sbMusic.getProgress() / 100.0f));
+            snd.put("SoundVolume", String.format(Locale.US, "%.2f", sbSfx.getProgress() / 100.0f));
+            snd.put("VoiceVolume", String.format(Locale.US, "%.2f", sbVoice.getProgress() / 100.0f));
+            iniPatch.put("Sound", snd);
+            Map<String, String> opts = new LinkedHashMap<>();
+            opts.put("ScrollRate", String.valueOf(sbScroll.getProgress()));
+            opts.put("DetailLevel", String.valueOf(spDetail.getSelectedItemPosition()));
+            opts.put("ToolTips", cbTooltips.isChecked() ? "yes" : "no");
+            iniPatch.put("Options", opts);
+            ModShellConfig.patchIniSection(ra2IniFile, iniPatch);
+
+            Map<String, String> updated = readKeyValues(settingsFile);
+            updated.put("enh_scaling", spScaling.getSelectedItemPosition() == 1 ? "smooth" : "sharp");
+            updated.put("enh_vsync", cbVsync.isChecked() ? "on" : "off");
+            updated.put("enh_hdvehicles", cbHdVeh.isChecked() ? "on" : "off");
+            updated.put("enh_controls", spProfile.getSelectedItemPosition() == 1 ? "classic" : "mobile");
+            updated.put("enh_modmenu", spModMenu.getSelectedItemPosition() == 1 ? "classic" : "shell");
+            updated.put("enh_camspeed", camVals.get(Math.max(0, Math.min(camVals.size() - 1, spCam.getSelectedItemPosition()))));
+            updated.put("enh_twofinger", spTwo.getSelectedItemPosition() == 1 ? "none" : "rightclick");
+            updated.put("enh_zoomgestures", cbZoom.isChecked() ? "on" : "off");
+            updated.put("enh_edgescroll", cbEdge.isChecked() ? "on" : "off");
+            updated.put("enh_tapagain", cbTapAgain.isChecked() ? "on" : "off");
+            updated.put("enh_doubletap", cbDoubleTap.isChecked() ? "on" : "off");
+            updated.put("enh_haptics", cbHaptics.isChecked() ? "on" : "off");
+            updated.put("enh_perflog", cbPerf.isChecked() ? "on" : "off");
+            writeKeyValues(settingsFile, updated);
+
+            Toast.makeText(this, "Options saved", Toast.LENGTH_SHORT).show();
+            showMainMenu();
+        }), new LinearLayout.LayoutParams(dp(160), dp(42)));
+
+        outer.addView(bottomBar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private LinearLayout makeOptionPane() {
+        LinearLayout pane = new LinearLayout(this);
+        pane.setOrientation(LinearLayout.VERTICAL);
+        pane.setBackground(panelBg(215, 6, false));
+        pane.setPadding(dp(12), dp(10), dp(12), dp(10));
+        return pane;
+    }
+
+    private TextView sectionHeader(String text) {
+        TextView hdr = new TextView(this);
+        hdr.setText(text);
+        hdr.setTextColor(rgb(cfg.windowBorderColor, 235));
+        hdr.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        hdr.setTypeface(Typeface.DEFAULT_BOLD);
+        hdr.setPadding(0, dp(2), 0, dp(6));
+        return hdr;
+    }
+
+    private CheckBox addOptionCheck(LinearLayout parent, String text, boolean checked) {
+        CheckBox cb = new CheckBox(this);
+        cb.setText(text);
+        cb.setChecked(checked);
+        cb.setTextColor(rgb(cfg.labelColor, 245));
+        cb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        cb.setSingleLine(true);
+        cb.setEllipsize(TextUtils.TruncateAt.END);
+        cb.setOnClickListener(v -> playSfxCheck());
+        parent.addView(cb, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(32)));
+        return cb;
+    }
+
+    private SeekBar addLabeledSeekBar(LinearLayout parent, String label, int max, int value, final String suffix) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        wlp.bottomMargin = dp(4);
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        TextView lbl = smallLabel(label);
+        top.addView(lbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final TextView valTv = smallLabel(value + suffix);
+        valTv.setTextColor(rgb(cfg.windowBorderColor, 245));
+        top.addView(valTv);
+        wrap.addView(top);
+
+        SeekBar sb = new SeekBar(this);
+        sb.setMax(max);
+        sb.setProgress(clampInt(value, 0, max));
+        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                valTv.setText(progress + suffix);
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+            }
+        });
+        wrap.addView(sb, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        parent.addView(wrap, wlp);
+        return sb;
+    }
+
+    private void showLaunchOverlay(String message) {
+        if (launchOverlay != null && root != null) {
+            root.removeView(launchOverlay);
+        }
+        LinearLayout overlay = new LinearLayout(this);
+        overlay.setOrientation(LinearLayout.VERTICAL);
+        overlay.setGravity(Gravity.CENTER);
+        overlay.setBackgroundColor(0xD8080A0E);
+        overlay.setClickable(true);
+        overlay.setFocusable(true);
+        TextView tv = new TextView(this);
+        tv.setText(message);
+        tv.setTextColor(rgb(cfg != null ? cfg.labelColor : 0xF5F5EB, 255));
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        overlay.addView(tv);
+        launchOverlay = overlay;
+        root.addView(overlay, matchParent());
+    }
+
+    // ------------------------------------------------------------------
+    // Mod Theme Music & UI SFX (best-effort, zero crash on unsupported codecs)
+    // ------------------------------------------------------------------
+
+    private void initSoundEffects() {
+        try {
+            if (soundPool != null) {
+                soundPool.release();
+                soundPool = null;
+            }
+            AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build();
+            soundPool = new SoundPool.Builder().setMaxStreams(4).setAudioAttributes(attrs).build();
+            if (cfg.sfxButton != null) sfxBtnId = soundPool.load(cfg.sfxButton.getAbsolutePath(), 1);
+            if (cfg.sfxCheckbox != null) sfxChkId = soundPool.load(cfg.sfxCheckbox.getAbsolutePath(), 1);
+            if (cfg.sfxReturn != null) sfxRetId = soundPool.load(cfg.sfxReturn.getAbsolutePath(), 1);
+        } catch (Throwable ignored) {
+            soundPool = null;
+        }
+    }
+
+    private void playSfx(int id) {
+        if (!sfxEnabled || soundPool == null || id == 0) return;
+        try {
+            soundPool.play(id, 0.7f, 0.7f, 1, 0, 1.0f);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void playSfxButton() { playSfx(sfxBtnId); }
+    private void playSfxCheck() { playSfx(sfxChkId != 0 ? sfxChkId : sfxBtnId); }
+    private void playSfxReturn() { playSfx(sfxRetId != 0 ? sfxRetId : sfxBtnId); }
+
+    private void startMenuMusic() {
+        if (!musicEnabled || cfg == null || cfg.menuMusic == null) return;
+        try {
+            if (musicPlayer != null) {
+                if (!musicPlayer.isPlaying()) musicPlayer.start();
+                return;
+            }
+            MediaPlayer mp = new MediaPlayer();
+            mp.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build());
+            mp.setDataSource(cfg.menuMusic.getAbsolutePath());
+            mp.setLooping(true);
+            mp.setVolume(0.55f, 0.55f);
+            mp.setOnPreparedListener(player -> {
+                if (musicEnabled && !isFinishing() && !isDestroyed()) {
+                    try {
+                        player.start();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+            mp.setOnErrorListener((player, what, extra) -> {
+                try {
+                    player.release();
+                } catch (Throwable ignored) {
+                }
+                if (musicPlayer == player) musicPlayer = null;
+                return true;
+            });
+            musicPlayer = mp;
+            mp.prepareAsync();
+        } catch (Throwable ignored) {
+            if (musicPlayer != null) {
+                try {
+                    musicPlayer.release();
+                } catch (Throwable ignored2) {
+                }
+                musicPlayer = null;
+            }
+        }
+    }
+
+    private void pauseMenuMusic() {
+        if (musicPlayer == null) return;
+        try {
+            if (musicPlayer.isPlaying()) musicPlayer.pause();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void releaseAudio() {
+        if (musicPlayer != null) {
+            try {
+                musicPlayer.stop();
+            } catch (Throwable ignored) {
+            }
+            try {
+                musicPlayer.release();
+            } catch (Throwable ignored) {
+            }
+            musicPlayer = null;
+        }
+        if (soundPool != null) {
+            try {
+                soundPool.release();
+            } catch (Throwable ignored) {
+            }
+            soundPool = null;
+        }
+        sfxBtnId = sfxChkId = sfxRetId = 0;
+    }
+
+    private static int parsePercent(String raw, int fallback) {
+        try {
+            float v = Float.parseFloat(raw.trim());
+            return clampInt(Math.round(v <= 1.0f ? v * 100.0f : v), 0, 100);
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    private static int parseIntSafe(String raw, int fallback) {
+        try {
+            return Integer.parseInt(raw.trim());
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    private static int clampInt(int v, int lo, int hi) {
+        return Math.max(lo, Math.min(hi, v));
     }
 
     private int pickSideIndex(Spinner sp) {
