@@ -2267,8 +2267,8 @@
   {
    "file": "src/init.cpp",
    "old": "\tsprintf(name, \"SIDEC%02dMD.MIX\", disk + 1);\n\tDebugString(\"     Initilizing %s\\n\", name);\n\tif (CCFileClass(name).Is_Available()) {\n\t\tDAT_00884E70 = new MFCD(name, &FastKey);\n\t}\n\tDAT_00884E70->Cache();\n\n\tsprintf(name, \"SIDEC%02d.MIX\", disk + 1);\n\tDebugString(\"     Initilizing %s\\n\", name);\n\tif (CCFileClass(name).Is_Available()) {\n\t\tDAT_00884E74 = new MFCD(name, &FastKey);\n\t\tif (DAT_00884E74 == NULL) {\n\t\t\tDebugString(\"     FAILED!\\n\");\n\t\t\treturn(false);\n\t\t}\n\t}\n\tif (DAT_00884E74 == NULL) {\n\t\tDebugString(\"     FAILED!\\n\");\n\t\treturn(false);\n\t}\n\tDAT_00884E74->Cache();\n\n\tsprintf(name, \"SIDENC%02d.MIX\", disk + 1);\n\tDebugString(\"     Initilizing %s\\n\", name);\n\tif (CCFileClass(name).Is_Available()) {\n\t\tDAT_00884E78 = new MFCD(name, &FastKey);\n\t}",
-   "new": "\textern int Yr_Mod_Side_Sidebar_Mix_Index(int);\n\textern int Yr_Mod_Side_Yuri_File_Names(int);\n\tint yr_mix_idx = Yr_Mod_Side_Sidebar_Mix_Index(yr_orig_side);\n\tfprintf(stderr, \"mod: Prep_For_Side side=%d -> SIDEC%02dMD.MIX (yuri_names=%d)\\n\", yr_orig_side, yr_mix_idx, Yr_Mod_Side_Yuri_File_Names(yr_orig_side));\n\tsprintf(name, \"SIDEC%02dMD.MIX\", yr_mix_idx);\n\tif (!CCFileClass(name).Is_Available()) sprintf(name, \"SIDEC01MD.MIX\");\n\tDebugString(\"     Initilizing %s\\n\", name);\n\tif (CCFileClass(name).Is_Available()) {\n\t\tDAT_00884E70 = new MFCD(name, &FastKey);\n\t}\n\tif (DAT_00884E70 != NULL) DAT_00884E70->Cache();\n\n\tsprintf(name, \"SIDEC%02d.MIX\", yr_mix_idx);\n\tif (!CCFileClass(name).Is_Available()) sprintf(name, \"SIDEC01.MIX\");\n\tDebugString(\"     Initilizing %s\\n\", name);\n\tif (CCFileClass(name).Is_Available()) {\n\t\tDAT_00884E74 = new MFCD(name, &FastKey);\n\t\tif (DAT_00884E74 == NULL) {\n\t\t\tDebugString(\"     FAILED!\\n\");\n\t\t\treturn(false);\n\t\t}\n\t}\n\tif (DAT_00884E74 == NULL) {\n\t\tDebugString(\"     FAILED!\\n\");\n\t\treturn(false);\n\t}\n\tDAT_00884E74->Cache();\n\n\tsprintf(name, \"SIDENC%02d.MIX\", yr_mix_idx);\n\tDebugString(\"     Initilizing %s\\n\", name);\n\tif (CCFileClass(name).Is_Available()) {\n\t\tDAT_00884E78 = new MFCD(name, &FastKey);\n\t}",
-   "why": "Wave 14+16 (Ares Sidebar.MixFileIndex + null-safe SIDEC load): resolve sidebar MIX index using original side index before side==2 rewrite, with SIDEC01 fallback and null-safe DAT_00884E70->Cache()."
+   "new": "\textern int Yr_Mod_Side_Sidebar_Mix_Index(int);\n\textern int Yr_Mod_Side_Yuri_File_Names(int);\n\tint yr_mix_idx = Yr_Mod_Side_Sidebar_Mix_Index(yr_orig_side);\n\tint yr_is_yuri = Yr_Mod_Side_Yuri_File_Names(yr_orig_side);\n\tfprintf(stderr, \"mod: Prep_For_Side side=%d -> SIDEC%02dMD.MIX (yuri_names=%d)\\n\", yr_orig_side, yr_mix_idx, yr_is_yuri);\n\tsprintf(name, \"SIDEC%02dMD.MIX\", yr_mix_idx);\n\tif (!CCFileClass(name).Is_Available()) sprintf(name, yr_is_yuri ? \"SIDEC02MD.MIX\" : \"SIDEC01MD.MIX\");\n\tDebugString(\"     Initilizing %s\\n\", name);\n\tif (CCFileClass(name).Is_Available()) {\n\t\tDAT_00884E70 = new MFCD(name, &FastKey);\n\t}\n\tif (DAT_00884E70 != NULL) DAT_00884E70->Cache();\n\n\tsprintf(name, \"SIDEC%02d.MIX\", yr_mix_idx);\n\tif (!CCFileClass(name).Is_Available()) sprintf(name, yr_is_yuri ? \"SIDEC02.MIX\" : \"SIDEC01.MIX\");\n\tDebugString(\"     Initilizing %s\\n\", name);\n\tif (CCFileClass(name).Is_Available()) {\n\t\tDAT_00884E74 = new MFCD(name, &FastKey);\n\t\tif (DAT_00884E74 == NULL) {\n\t\t\tDebugString(\"     FAILED!\\n\");\n\t\t\treturn(false);\n\t\t}\n\t}\n\tif (DAT_00884E74 == NULL) {\n\t\tDebugString(\"     FAILED!\\n\");\n\t\treturn(false);\n\t}\n\tDAT_00884E74->Cache();\n\n\tsprintf(name, \"SIDENC%02d.MIX\", yr_mix_idx);\n\tDebugString(\"     Initilizing %s\\n\", name);\n\tif (CCFileClass(name).Is_Available()) {\n\t\tDAT_00884E78 = new MFCD(name, &FastKey);\n\t}",
+   "why": "Wave 14+16+34 (Ares Sidebar.MixFileIndex + null-safe SIDEC load + Yuri SIDEC02 fallback): resolve sidebar MIX index using original side index before side==2 rewrite, falling back to SIDEC02(MD).MIX for Yuri file names and SIDEC01(MD).MIX otherwise."
   },
   {
    "file": "src/weapon.cpp",
@@ -4360,6 +4360,36 @@
    "old": "\t\twhile (process) {",
    "new": "\t\t{ extern int Yr_Mod_Try_Direct_Skirmish(void); extern int Yr_Mod_Initial_Menu_Selection(void); if (Yr_Mod_Try_Direct_Skirmish()) { process = false; } else { int _msel = Yr_Mod_Initial_Menu_Selection(); if (_msel != 0x12) selection = _msel; } }\n\t\twhile (process) {",
    "why": "Wave 31/32: allow Android CnCNet-style Mod Shell to launch straight into a configured GAME_SKIRMISH match or jump directly to Campaign/Load Game/Options in Select_Game."
+  },
+  {
+   "file": "src/init.cpp",
+   "old": "\t\t\tif (selection == 0x12 && !Debug_ForceScenario) {",
+   "new": "\t\t\t{ extern int Yr_Mod_Shell_Menu_Redirect(int); selection = Yr_Mod_Shell_Menu_Redirect(selection); }\n\t\t\tif (selection == 0x12 && !Debug_ForceScenario) {",
+   "why": "Wave 34: inside an Android Mod Shell session, the engine's Main Menu / Single Player menu return to the Mod Shell (closed Options, cancelled Campaign/Load/Skirmish) instead of showing YR's classic menus."
+  },
+  {
+   "file": "src/txtlabel2.cpp",
+   "old": "\tint w = shape->Width;\n\tint h = shape->Height;",
+   "new": "\tif (!shape || !DAT_00B0FB08 || !RadarFrameShape || !RadarAnimShape || !DAT_00B0FA70 || !DAT_00B0FAFC || !DAT_00B0FA8C || !DAT_00B0FA48 || !DAT_00B0FA3C || !DAT_00B0FA90 || !DAT_00B0FAA8 || !DAT_00B0FABC) {\n\t\tfprintf(stderr, \"mod: Layout_Sidebar_Art skipped (missing sidebar SHP)\\n\");\n\t\treturn;\n\t}\n\tint w = shape->Width;\n\tint h = shape->Height;",
+   "why": "Wave 34: prevent SIGSEGV (fault=0x2) in Layout_Sidebar_Art when a sidebar SHP failed to load."
+  },
+  {
+   "file": "src/session.cpp",
+   "old": "\tRead_Scenario_Descriptions();\n\n\tUniqueID = Compute_Unique_ID();",
+   "new": "\t{ char const *_ds = getenv(\"RA2_NATIVE_SKIRMISH_LAUNCH\"); if (!_ds || !*_ds) Read_Scenario_Descriptions(); }\n\n\tUniqueID = Compute_Unique_ID();",
+   "why": "Wave 34: skip scanning all 444-708 client maps during Init_Game when launching straight into a skirmish from the Android Mod Shell."
+  },
+  {
+   "file": "src/init.cpp",
+   "old": "\tTheme.Play_Song(Theme.From_Name(\"INTRO\"));\n\nrestart:",
+   "new": "\t{ char const *_ds = getenv(\"RA2_NATIVE_SKIRMISH_LAUNCH\"); if (!_ds || !*_ds) Theme.Play_Song(Theme.From_Name(\"INTRO\")); }\n\nrestart:",
+   "why": "Wave 34: avoid menu music flash before direct skirmish launch from Mod Shell."
+  },
+  {
+   "file": "src/init.cpp",
+   "old": "\t\tif (selection != 8) {\n\t\t\tif (!HicolorFlag) {\n\t\t\t\tSet_Palette(BlackPalette, FADE_PALETTE_MEDIUM, Call_Back);\n\t\t\t}\n\n\t\t\tHiddenSurface->Fill(0);\n\t\t\tUpdate_Visible_Surface(true, HiddenSurface);\n\t\t}",
+   "new": "\t\textern int Yr_Mod_Is_Shell_Session(void);\n\t\tif (selection != 8 && !Yr_Mod_Is_Shell_Session()) {\n\t\t\tif (!HicolorFlag) {\n\t\t\t\tSet_Palette(BlackPalette, FADE_PALETTE_MEDIUM, Call_Back);\n\t\t\t}\n\n\t\t\tHiddenSurface->Fill(0);\n\t\t\tUpdate_Visible_Surface(true, HiddenSurface);\n\t\t}",
+   "why": "Wave 34: eliminate black fade flash between boot and match loading screen when launching from Mod Shell."
   }
  ]
 }

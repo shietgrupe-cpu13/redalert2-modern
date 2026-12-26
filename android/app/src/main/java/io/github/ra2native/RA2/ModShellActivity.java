@@ -3,6 +3,7 @@ package io.github.ra2native.RA2;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -72,6 +73,10 @@ public class ModShellActivity extends Activity {
     private String gameArg = "yr";
     private FrameLayout root;
     private boolean showingLobby = false;
+    // Restored after Android recreates this activity (e.g. its process ended while the game ran):
+    // the player comes back to the screen they launched from (Skirmish Lobby or Main Menu).
+    private boolean restoreLobby = false;
+    private static final String STATE_LOBBY = "ra2_shell_lobby";
 
     // Decoded backgrounds and faction flags cached across menu <-> lobby swaps
     private Bitmap mainBgBmp;
@@ -118,6 +123,7 @@ public class ModShellActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        restoreLobby = savedInstanceState != null && savedInstanceState.getBoolean(STATE_LOBBY, false);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -177,7 +183,18 @@ public class ModShellActivity extends Activity {
                 sideFlagBmps.clear();
                 sideFlagBmps.addAll(sFlags);
                 selectedMode = loaded.gameModes.get(0);
-                showMainMenu();
+                String savedMode = prefs().getString("mode", "");
+                for (String gm : loaded.gameModes) {
+                    if (gm.equals(savedMode)) {
+                        selectedMode = gm;
+                        break;
+                    }
+                }
+                if (restoreLobby) {
+                    showSkirmishLobby();
+                } else {
+                    showMainMenu();
+                }
             });
         }).start();
     }
@@ -191,10 +208,23 @@ public class ModShellActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (showingLobby) {
+            saveLobbyPrefs();
             showMainMenu();
         } else {
             super.onBackPressed();
         }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(STATE_LOBBY, showingLobby);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (showingLobby) saveLobbyPrefs();
     }
 
     @Override
@@ -343,7 +373,9 @@ public class ModShellActivity extends Activity {
                 v -> launchEngine(null, null, null, "campaign")));
         sidebar.addView(buildMenuButton("LOAD GAME", cfg.loadGameIdle, cfg.loadGameHover, false,
                 v -> launchEngine(null, null, null, "load")));
-        sidebar.addView(buildMenuButton("CLASSIC MENU", cfg.optionsIdle, cfg.optionsHover, false,
+        sidebar.addView(buildMenuButton("OPTIONS", cfg.optionsIdle, cfg.optionsHover, false,
+                v -> launchEngine(null, null, null, "options")));
+        sidebar.addView(buildMenuButton("CLASSIC MENU", null, null, false,
                 v -> launchEngine(null, null, null, null)));
         sidebar.addView(buildMenuButton("EXIT", cfg.exitIdle, cfg.exitHover, false,
                 v -> finish()));
@@ -596,7 +628,10 @@ public class ModShellActivity extends Activity {
         bottomBar.setGravity(Gravity.CENTER_VERTICAL);
         bottomBar.setPadding(0, dp(8), 0, 0);
 
-        TextView backBtn = smallButton("BACK", false, v -> showMainMenu());
+        TextView backBtn = smallButton("BACK", false, v -> {
+            saveLobbyPrefs();
+            showMainMenu();
+        });
         bottomBar.addView(backBtn, new LinearLayout.LayoutParams(dp(120), dp(42)));
 
         View spacer = new View(this);
@@ -608,7 +643,94 @@ public class ModShellActivity extends Activity {
         outer.addView(bottomBar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        // The player's last lobby setup (CnCNet's SaveSkirmishGameOptions): slots and options
+        // first, then the map (selectMap closes the slots the map cannot hold).
+        restoreLobbyPrefs();
+        if (selectedMap == null) {
+            String savedMap = prefs().getString("map", "");
+            for (ModShellConfig.MapEntry m : cfg.maps) {
+                if (m.key.equals(savedMap)) {
+                    selectedMap = m;
+                    break;
+                }
+            }
+        }
         refreshMapList();
+        if (selectedMap != null) selectMap(selectedMap);
+    }
+
+    private SharedPreferences prefs() {
+        String key = cfg != null ? cfg.modDir.getAbsolutePath() : "default";
+        return getSharedPreferences("modshell_" + Integer.toHexString(key.hashCode()), MODE_PRIVATE);
+    }
+
+    private static int pos(Spinner sp) {
+        return sp != null ? sp.getSelectedItemPosition() : 0;
+    }
+
+    private static void setPos(Spinner sp, int pos) {
+        if (sp != null && pos >= 0 && pos < sp.getCount()) sp.setSelection(pos);
+    }
+
+    private void saveLobbyPrefs() {
+        if (cfg == null || creditsSpinner == null) return;
+        SharedPreferences.Editor e = prefs().edit();
+        e.putString("mode", selectedMode);
+        e.putString("map", selectedMap != null ? selectedMap.key : "");
+        if (playerNameEdit != null) e.putString("name", playerNameEdit.getText().toString());
+        for (int s = 0; s < 8; ++s) {
+            if (s > 0) e.putInt("diff" + s, pos(diffSpinners[s]));
+            e.putInt("side" + s, pos(sideSpinners[s]));
+            e.putInt("color" + s, pos(colorSpinners[s]));
+            e.putInt("start" + s, pos(startSpinners[s]));
+            e.putInt("team" + s, pos(teamSpinners[s]));
+        }
+        e.putInt("credits", pos(creditsSpinner));
+        e.putInt("units", pos(unitsSpinner));
+        e.putInt("speed", pos(speedSpinner));
+        e.putBoolean("short", cbShortGame.isChecked());
+        e.putBoolean("sw", cbSuperweapons.isChecked());
+        e.putBoolean("mcv", cbMcvRepacks.isChecked());
+        e.putBoolean("crates", cbCrates.isChecked());
+        e.putBoolean("ally", cbBuildOffAlly.isChecked());
+        e.putBoolean("bases", cbBases.isChecked());
+        for (Map.Entry<String, CheckBox> c : dynamicChecks.entrySet()) {
+            e.putBoolean("chk:" + c.getKey(), c.getValue().isChecked());
+        }
+        for (Map.Entry<String, Spinner> d : dynamicDropdowns.entrySet()) {
+            e.putInt("dd:" + d.getKey(), pos(d.getValue()));
+        }
+        e.putBoolean("saved", true);
+        e.apply();
+    }
+
+    private void restoreLobbyPrefs() {
+        SharedPreferences p = prefs();
+        if (!p.getBoolean("saved", false)) return;
+        String name = p.getString("name", "");
+        if (playerNameEdit != null && !name.trim().isEmpty()) playerNameEdit.setText(name);
+        for (int s = 0; s < 8; ++s) {
+            if (s > 0) setPos(diffSpinners[s], p.getInt("diff" + s, pos(diffSpinners[s])));
+            setPos(sideSpinners[s], p.getInt("side" + s, 0));
+            setPos(colorSpinners[s], p.getInt("color" + s, 0));
+            setPos(startSpinners[s], p.getInt("start" + s, 0));
+            setPos(teamSpinners[s], p.getInt("team" + s, 0));
+        }
+        setPos(creditsSpinner, p.getInt("credits", pos(creditsSpinner)));
+        setPos(unitsSpinner, p.getInt("units", pos(unitsSpinner)));
+        setPos(speedSpinner, p.getInt("speed", pos(speedSpinner)));
+        cbShortGame.setChecked(p.getBoolean("short", cbShortGame.isChecked()));
+        cbSuperweapons.setChecked(p.getBoolean("sw", cbSuperweapons.isChecked()));
+        cbMcvRepacks.setChecked(p.getBoolean("mcv", cbMcvRepacks.isChecked()));
+        cbCrates.setChecked(p.getBoolean("crates", cbCrates.isChecked()));
+        cbBuildOffAlly.setChecked(p.getBoolean("ally", cbBuildOffAlly.isChecked()));
+        cbBases.setChecked(p.getBoolean("bases", cbBases.isChecked()));
+        for (Map.Entry<String, CheckBox> c : dynamicChecks.entrySet()) {
+            c.getValue().setChecked(p.getBoolean("chk:" + c.getKey(), c.getValue().isChecked()));
+        }
+        for (Map.Entry<String, Spinner> d : dynamicDropdowns.entrySet()) {
+            setPos(d.getValue(), p.getInt("dd:" + d.getKey(), pos(d.getValue())));
+        }
     }
 
     private View buildSlotHeader() {
@@ -907,6 +1029,7 @@ public class ModShellActivity extends Activity {
         if (outDir == null) outDir = getFilesDir();
         if (!outDir.isDirectory()) outDir.mkdirs();
         File launchFile = new File(outDir, "mod_skirmish_launch.ini");
+        saveLobbyPrefs();
         try (FileOutputStream fos = new FileOutputStream(launchFile)) {
             fos.write(ModShellConfig.formatLaunchIni(req).getBytes(StandardCharsets.UTF_8));
         } catch (Exception e) {

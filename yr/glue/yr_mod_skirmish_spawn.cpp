@@ -7,6 +7,7 @@
 // Pure C storage (no C++ STL headers) because yr_units_objs defines WIN32
 // under NDK libc++.
 #include "always.h"
+#include "ccfile.h"
 #include "globals.h"
 #include "goptions.h"
 #include "houstype.h"
@@ -116,10 +117,31 @@ int find_scenario_index(char const *wanted)
     return base_match;
 }
 
+// Mod Shell return routing: once a session was started by the Android Mod Shell (direct
+// skirmish, or a Campaign/Load/Options/Skirmish menu action), every later return to the
+// engine's own menus (score screen -> Select_Game, a cancelled dialog -> Main Menu or
+// Single Player) ends the engine instead, so Android resumes the Mod Shell screen the
+// player came from. Engine data is reset at each engine start, so these reset too.
+int g_shell_session = 0;
+int g_select_game_entries = 0;
+
+bool shell_return_enabled(void)
+{
+    char const *v = getenv("RA2_NATIVE_SHELL_RETURN");
+    return !(v && v[0] == '0');
+}
+
 }  // namespace
+
+int Yr_Mod_Is_Shell_Session(void)
+{
+    return g_shell_session;
+}
 
 int Yr_Mod_Try_Direct_Skirmish(void)
 {
+    // Called first at every Select_Game menu-loop entry (fixups.json, src/init.cpp).
+    ++g_select_game_entries;
     static bool g_launched_once = false;
     if (g_launched_once) return 0;
 
@@ -238,21 +260,12 @@ int Yr_Mod_Try_Direct_Skirmish(void)
     Session.Read_MultiPlayer_Settings();
     Session.Suspended = 0;
 
-    if (Rule && RuleINI) {
+    if (Rule && RuleINI && HouseTypes.Count() <= 0) {
         Rule->Do_HouseTypes(*RuleINI);
         Rule->Do_Sides(*RuleINI);
         for (int i = 0; i < HouseTypes.Count(); ++i) {
             if (HouseTypes[i]) HouseTypes[i]->Read_INI(*RuleINI);
         }
-    }
-
-    if (Session.Scenarios.Count() <= 0) {
-        Session.Read_Scenario_Descriptions();
-    }
-    if (Session.Scenarios.Count() <= 0) {
-        fprintf(stderr, "mod: direct skirmish aborted: no scenarios loaded\n");
-        Session.Type = GAME_NORMAL;
-        return 0;
     }
 
     MultiplayerGameMode *mode = Get_Current_Game_Mode();
@@ -263,20 +276,63 @@ int Yr_Mod_Try_Direct_Skirmish(void)
         Session.Options.MPModeIndex = mode->MPModeIndex;
     }
 
-    int scen_idx = find_scenario_index(map_name);
-    if (scen_idx < 0) {
-        fprintf(stderr, "mod: direct skirmish map '%s' not found; using index 0\n", map_name);
-        scen_idx = 0;
+    int scen_idx = -1;
+    bool direct_map_ok = false;
+    char direct_map_path[260];
+    direct_map_path[0] = '\0';
+    if (map_name[0]) {
+        if (CCFileClass(map_name).Is_Available()) {
+            strncpy(direct_map_path, map_name, sizeof(direct_map_path) - 1);
+            direct_map_path[sizeof(direct_map_path) - 1] = '\0';
+            direct_map_ok = true;
+        } else {
+            char alt[260];
+            size_t len = strlen(map_name);
+            if (len >= sizeof(alt)) len = sizeof(alt) - 1;
+            for (size_t i = 0; i < len; ++i) alt[i] = (map_name[i] == '/') ? '\\' : map_name[i];
+            alt[len] = '\0';
+            if (CCFileClass(alt).Is_Available()) {
+                strncpy(direct_map_path, alt, sizeof(direct_map_path) - 1);
+                direct_map_path[sizeof(direct_map_path) - 1] = '\0';
+                direct_map_ok = true;
+            }
+        }
     }
-    Session.Options.ScenarioIndex = scen_idx;
-    Session.Skirmish.ScenIndex = scen_idx;
-    if (!Set_Scenario_Info_From_Index(scen_idx)) {
-        MultiMission *m = Session.Scenarios[scen_idx];
-        if (m && m->Get_Filename()) {
-            strncpy(Session.ScenarioFileName, m->Get_Filename(), sizeof(Session.ScenarioFileName) - 1);
-            Session.ScenarioFileName[sizeof(Session.ScenarioFileName) - 1] = '\0';
-            strncpy(Scen->ScenarioName, m->Get_Filename(), sizeof(Scen->ScenarioName) - 1);
-            Scen->ScenarioName[sizeof(Scen->ScenarioName) - 1] = '\0';
+
+    if (direct_map_ok) {
+        scen_idx = 0;
+        Session.Options.ScenarioIndex = 0;
+        Session.Skirmish.ScenIndex = 0;
+        strncpy(Session.ScenarioFileName, direct_map_path, sizeof(Session.ScenarioFileName) - 1);
+        Session.ScenarioFileName[sizeof(Session.ScenarioFileName) - 1] = '\0';
+        strncpy(Scen->ScenarioName, direct_map_path, sizeof(Scen->ScenarioName) - 1);
+        Scen->ScenarioName[sizeof(Scen->ScenarioName) - 1] = '\0';
+        fprintf(stderr, "mod: direct skirmish fast-path map -> %s\n", direct_map_path);
+    } else {
+        if (Session.Scenarios.Count() <= 0) {
+            Session.Read_Scenario_Descriptions();
+        }
+        if (Session.Scenarios.Count() <= 0) {
+            fprintf(stderr, "mod: direct skirmish aborted: no scenarios loaded\n");
+            Session.Type = GAME_NORMAL;
+            return 0;
+        }
+
+        scen_idx = find_scenario_index(map_name);
+        if (scen_idx < 0) {
+            fprintf(stderr, "mod: direct skirmish map '%s' not found; using index 0\n", map_name);
+            scen_idx = 0;
+        }
+        Session.Options.ScenarioIndex = scen_idx;
+        Session.Skirmish.ScenIndex = scen_idx;
+        if (!Set_Scenario_Info_From_Index(scen_idx)) {
+            MultiMission *m = Session.Scenarios[scen_idx];
+            if (m && m->Get_Filename()) {
+                strncpy(Session.ScenarioFileName, m->Get_Filename(), sizeof(Session.ScenarioFileName) - 1);
+                Session.ScenarioFileName[sizeof(Session.ScenarioFileName) - 1] = '\0';
+                strncpy(Scen->ScenarioName, m->Get_Filename(), sizeof(Scen->ScenarioName) - 1);
+                Scen->ScenarioName[sizeof(Scen->ScenarioName) - 1] = '\0';
+            }
         }
     }
 
@@ -372,11 +428,19 @@ int Yr_Mod_Try_Direct_Skirmish(void)
 
     fprintf(stderr, "mod: direct skirmish launch -> %s (scen=%d, side=%d, ai=%d, credits=%d, units=%d)\n",
             Scen->ScenarioName, scen_idx, player_side, active_ai, credits, unit_count);
+    if (shell_return_enabled()) g_shell_session = 1;
     return 1;
 }
 
 int Yr_Mod_Initial_Menu_Selection(void)
 {
+    // A later Select_Game entry of a Mod Shell session (after the score screen, an
+    // aborted mission, or a failed scenario start): back to the Mod Shell (case 7 ends
+    // Select_Game without the Exit-Game question).
+    if (g_shell_session && g_select_game_entries > 1) {
+        fprintf(stderr, "mod: shell session: game over -> back to the Mod Shell\n");
+        return 7;
+    }
     static bool g_menu_action_consumed = false;
     if (g_menu_action_consumed) return 0x12;
 
@@ -402,6 +466,20 @@ int Yr_Mod_Initial_Menu_Selection(void)
     }
     if (sel != 0x12) {
         fprintf(stderr, "mod: initial menu action=%s -> selection=%d\n", buf, sel);
+        if (shell_return_enabled()) g_shell_session = 1;
     }
     return sel;
+}
+
+int Yr_Mod_Shell_Menu_Redirect(int selection)
+{
+    // Inside a Mod Shell session the engine's Main Menu (0x12) and Single Player menu (1)
+    // are never shown: a closed Options dialog, a cancelled Campaign or Load Game, or a
+    // cancelled Skirmish dialog returns to the Mod Shell instead.
+    if (!g_shell_session) return selection;
+    if (selection == 0x12 || selection == 1) {
+        fprintf(stderr, "mod: shell session: menu %d -> back to the Mod Shell\n", selection);
+        return 7;
+    }
+    return selection;
 }

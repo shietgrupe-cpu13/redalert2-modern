@@ -166,5 +166,30 @@ Rolling wave log continuing from [PROGRESS.md](PROGRESS.md) (baseline: `integrat
     - Fixed `buildFactionItemView` text collapse by removing `width=0, weight=1f` inside `Spinner.getView()`.
     - Added `colorSpinner` showing `[color swatch + color name]` in **both** the selected slot view and the dropdown list.
     - Treated `"All Maps"` as matching all maps and cleared stale `selectedMap` when switching modes; tightened preview height (`96dp`) and raised slot/option spinner heights (`32dp` / `30dp`) for readability.
-- **Verification:** Pending CI & `B20` publish.
+- **Verification:**
+  - `python tools/preflight.py --python`: `preflight: ok` (467 units emitted).
+  - Android CI run `51891110384` (`d993cd5`): `arm64`, `combined`, `apk`, and Java `ModShellConfigTest` all green; published as top-of-page pre-release **`B20`** on `shietgrupe-cpu13/RA2ModernFiles` (`RA2Native-phobos-d993cd5195ee.apk`, `71,596,854` bytes, SHA-256 `924bae4a028b5729f3154f23369d39d6281c953cf6f75f0c0048949b04bff07d`) and sideloaded to `192.168.1.52:46527` (`adb install -r`: Success).
+
+---
+
+## Wave 34 (`B21`) — Post-Match Return to Mod Shell, Yuri `Layout_Sidebar_Art` Crash Fix (`fault=0x2`), & Direct-Skirmish Double-Load Elimination
+
+- **Triggers:**
+  1. Leaving a match (after the score screen) or cancelling a submenu in a Mod Shell session dropped back into YR's Classic Menu instead of resuming the Mod Shell Skirmish Lobby / Main Menu.
+  2. Two independent Drive diagnostics (`151053` on `Apo`, `135749` on vanilla YR) hit the **exact same** `SIGSEGV` (`fault=0x2`, `pc=libmain.so+0xdb6cf0`) right after `mod: Prep_For_Side side=2 -> SIDEC03MD.MIX`. Symbolized via `B20` unstripped `libmain.so` (CI `51891110384`) to `Layout_Sidebar_Art+0x6c` (`shape->Width`). Root cause: `Yr_Mod_Side_Sidebar_Mix_Index(2)` returned `3` (`SIDEC03MD.MIX`), which doesn't exist in stock YR; `Prep_For_Side` fell back to Allied `SIDEC01MD.MIX`, leaving every Yuri `y*` sidebar SHP `NULL`.
+  3. Direct skirmish launch from Mod Shell still scanned all 444–708 client maps twice (`SessionClass::One_Time` + `Yr_Mod_Try_Direct_Skirmish`), redundantly re-parsed `HouseTypes`, played `INTRO` music, and ran the black screen fade before loading the match.
+- **Changes (100% generic across all CnCNet/DTA mods, zero mod hardcoding, GPL-3.0 safe):**
+  - **Post-Match Return to Mod Shell, Options Button & Lobby Persistence (`yr/glue/yr_mod_skirmish_spawn.cpp`, `yr/fixups.json`, `ModShellActivity.java`):**
+    - Tracked `g_shell_session` and `g_select_game_entries`; on any later `Select_Game` entry after a match (score screen / abort / failed load) or any redirect back to Main Menu (`0x12`) / Single Player (`1`), return `7` (exit `Select_Game` cleanly without Exit-Game prompt) so Android resumes the Mod Shell screen the player came from.
+    - Added a dedicated **OPTIONS** button on Mod Shell's Main Menu (`"options"` → `selection = 5`), separated from **Classic Menu**.
+    - Added `SharedPreferences` persistence for mode, map, player name, all 8 slots, core rules, and dynamic mod options (`SaveSkirmishGameOptions`), plus `onSaveInstanceState` restoration of `showingLobby`.
+  - **Yuri `side=2` `Layout_Sidebar_Art` Crash Fix (`yr/glue/yr_mod_sides.cpp`, `yr/fixups.json`):**
+    - Fixed `Yr_Mod_Side_Sidebar_Mix_Index(2)` to return `2` (`SIDEC02MD.MIX`, matching stock YR's Yuri sidebar art).
+    - Updated `Prep_For_Side` fallback to pick `SIDEC02(MD).MIX` when `Yr_Mod_Side_Yuri_File_Names(yr_orig_side)` is set, else `SIDEC01(MD).MIX`.
+    - Added defensive NULL guards on all 12 sidebar `SHPStruct *` pointers at the top of `Layout_Sidebar_Art`.
+  - **Direct-Skirmish Double-Load Elimination (`yr/glue/yr_mod_skirmish_spawn.cpp`, `yr/fixups.json`):**
+    - Skipped `Read_Scenario_Descriptions()` in `SessionClass::One_Time` when `RA2_NATIVE_SKIRMISH_LAUNCH` is set.
+    - Fast-pathed `Yr_Mod_Try_Direct_Skirmish()` to check `CCFileClass(map_name).Is_Available()` (with `/` ↔ `\` fallback) and jump straight into `Start_Scenario` without scanning all client maps or re-parsing already-loaded `HouseTypes`.
+    - Suppressed `INTRO` music and the pre-match black fade (`Yr_Mod_Is_Shell_Session()`) for instant Mod Shell → match loading transitions.
+- **Verification:** Pending CI & `B21` publish.
 

@@ -625,7 +625,8 @@ int Yr_Mod_Side_Sidebar_Mix_Index(int side_index)
             return 1;
         }
     }
-    return side_index >= 0 ? side_index + 1 : 1;
+    if (side_index == 2) return 2;
+    return (side_index >= 0 && side_index < 2) ? (side_index + 1) : 1;
 }
 
 int Yr_Mod_Side_Yuri_File_Names(int side_index)
