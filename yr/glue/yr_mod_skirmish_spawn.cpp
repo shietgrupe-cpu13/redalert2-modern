@@ -247,6 +247,7 @@ int Yr_Mod_Try_Direct_Skirmish(void)
     }
     fclose(f);
     unsetenv("RA2_NATIVE_SKIRMISH_LAUNCH");
+    remove(path);
 
     if (credits < 0) credits = 10000;
     if (unit_count < 0) unit_count = 0;
@@ -300,9 +301,9 @@ int Yr_Mod_Try_Direct_Skirmish(void)
     }
 
     if (direct_map_ok) {
-        scen_idx = 0;
-        Session.Options.ScenarioIndex = 0;
-        Session.Skirmish.ScenIndex = 0;
+        scen_idx = -1;
+        Session.Options.ScenarioIndex = -1;
+        Session.Skirmish.ScenIndex = -1;
         strncpy(Session.ScenarioFileName, direct_map_path, sizeof(Session.ScenarioFileName) - 1);
         Session.ScenarioFileName[sizeof(Session.ScenarioFileName) - 1] = '\0';
         strncpy(Scen->ScenarioName, direct_map_path, sizeof(Scen->ScenarioName) - 1);

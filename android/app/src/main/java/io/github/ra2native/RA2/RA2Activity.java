@@ -115,8 +115,17 @@ public class RA2Activity extends SDLActivity {
 
     /** Configures direct skirmish launch extras from ModShellActivity (debug and release). */
     private static void applyModLaunchExtras(Intent intent) {
-        setOrUnsetEnv("RA2_NATIVE_SKIRMISH_LAUNCH",
-                intent != null ? intent.getStringExtra(EXTRA_SKIRMISH_LAUNCH) : null);
+        String skirmishPath = intent != null ? intent.getStringExtra(EXTRA_SKIRMISH_LAUNCH) : null;
+        if (skirmishPath != null && !skirmishPath.isEmpty()) {
+            if (new File(skirmishPath).isFile()) {
+                setOrUnsetEnv("RA2_NATIVE_SKIRMISH_LAUNCH", skirmishPath);
+            } else {
+                setOrUnsetEnv("RA2_NATIVE_SKIRMISH_LAUNCH", null);
+            }
+            intent.removeExtra(EXTRA_SKIRMISH_LAUNCH);
+        } else {
+            setOrUnsetEnv("RA2_NATIVE_SKIRMISH_LAUNCH", null);
+        }
         setOrUnsetEnv("RA2_NATIVE_GAME_MODE",
                 intent != null ? intent.getStringExtra(EXTRA_GAME_MODE) : null);
         setOrUnsetEnv("RA2_NATIVE_GAME_OPTIONS",

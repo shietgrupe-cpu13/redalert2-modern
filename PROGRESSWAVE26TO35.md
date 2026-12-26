@@ -191,5 +191,23 @@ Rolling wave log continuing from [PROGRESS.md](PROGRESS.md) (baseline: `integrat
     - Skipped `Read_Scenario_Descriptions()` in `SessionClass::One_Time` when `RA2_NATIVE_SKIRMISH_LAUNCH` is set.
     - Fast-pathed `Yr_Mod_Try_Direct_Skirmish()` to check `CCFileClass(map_name).Is_Available()` (with `/` ↔ `\` fallback) and jump straight into `Start_Scenario` without scanning all client maps or re-parsing already-loaded `HouseTypes`.
     - Suppressed `INTRO` music and the pre-match black fade (`Yr_Mod_Is_Shell_Session()`) for instant Mod Shell → match loading transitions.
-- **Verification:** Pending CI & `B21` publish.
+- **Verification:**
+  - `python tools/preflight.py --python`: `preflight: ok` (467 units emitted).
+  - `python yr/tools/check_fixups.py`: exit 0 (all new Wave 34 rows `ok 1`).
+  - Android CI run `51926638363` (`866bde8`): `arm64`, `combined`, `apk`, and `ModShellConfigTest` all green; published as top-of-page pre-release **`B21`** on `shietgrupe-cpu13/RA2ModernFiles` (`RA2Native-phobos-866bde807ab2.apk`, `71,598,882` bytes, SHA-256 `b6613eb59b2e2fd90e43e96da0d8228194c2685152cb34563238c833ffcaf9f5`). Wireless ADB `192.168.1.52:46527` timed out (port likely rotated/offline).
+
+---
+
+## Wave 35 (`B22`) — Fix Direct-Skirmish `Start_Scenario` NULL Crash (`fault=0x1a0`) & Crash-Restart Loop
+
+- **Trigger:** Device diagnostics (`RA2 Android diagnostics 2026-12-26 17:26`, `Xiaomi 2412DPC0AG`, `B21` on `ra20xx_v1-0-8-rar-1`): `SIGSEGV` (`fault=0x1a0`, `x0=0x0`, `pc=libmain.so+0xd0dafc`) immediately after `Start_Scenario` inside `ra2-native.previous.log`, causing Android to crash-loop `RA2Activity`.
+- **Root cause:**
+  - Wave 34's `direct_map_ok` fast-path skipped `Session.Read_Scenario_Descriptions()` (leaving `Session.Scenarios.Count() == 0`) while setting `Session.Options.ScenarioIndex = 0`.
+  - `Start_Scenario` (`src/scenario.cpp:373`) checked `if (Session.Options.ScenarioIndex != -1)`, fetched `Session.Scenarios[0]` (`NULL`), and dereferenced `multi->Is_On_CD(...)` (`fault=0x1a0`).
+  - Because `mod_skirmish_launch.ini` stayed on disk and `RA2Activity`'s `Intent` retained `EXTRA_SKIRMISH_LAUNCH`, Android's crash-recovery auto-restart repeatedly replayed the crashing launch.
+- **Changes (100% generic, GPL-3.0 safe):**
+  - `yr/glue/yr_mod_skirmish_spawn.cpp`: set `scen_idx = -1; Session.Options.ScenarioIndex = -1; Session.Skirmish.ScenIndex = -1;` on the `direct_map_ok` fast-path, and `remove(path);` immediately after reading & closing `mod_skirmish_launch.ini`.
+  - `yr/fixups.json` (`src/scenario.cpp`): guarded `Start_Scenario`'s `Session.Scenarios[Session.Options.ScenarioIndex]` lookup with bounds + non-NULL check.
+  - `android/app/src/main/java/io/github/ra2native/RA2/RA2Activity.java`: verified `new File(skirmishPath).isFile()` before exporting `RA2_NATIVE_SKIRMISH_LAUNCH` and cleared `EXTRA_SKIRMISH_LAUNCH` from the `Intent` after applying it so a recreation/auto-restart never replays a stale skirmish launch.
+- **Verification:** Pending CI & `B22` publish.
 

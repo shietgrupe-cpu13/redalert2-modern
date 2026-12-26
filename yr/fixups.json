@@ -4390,6 +4390,12 @@
    "old": "\t\tif (selection != 8) {\n\t\t\tif (!HicolorFlag) {\n\t\t\t\tSet_Palette(BlackPalette, FADE_PALETTE_MEDIUM, Call_Back);\n\t\t\t}\n\n\t\t\tHiddenSurface->Fill(0);\n\t\t\tUpdate_Visible_Surface(true, HiddenSurface);\n\t\t}",
    "new": "\t\textern int Yr_Mod_Is_Shell_Session(void);\n\t\tif (selection != 8 && !Yr_Mod_Is_Shell_Session()) {\n\t\t\tif (!HicolorFlag) {\n\t\t\t\tSet_Palette(BlackPalette, FADE_PALETTE_MEDIUM, Call_Back);\n\t\t\t}\n\n\t\t\tHiddenSurface->Fill(0);\n\t\t\tUpdate_Visible_Surface(true, HiddenSurface);\n\t\t}",
    "why": "Wave 34: eliminate black fade flash between boot and match loading screen when launching from Mod Shell."
+  },
+  {
+   "file": "src/scenario.cpp",
+   "old": "\t\tif (Session.Options.ScenarioIndex != -1) {\n\t\t\tMultiMission * multi = Session.Scenarios[Session.Options.ScenarioIndex];",
+   "new": "\t\tif (Session.Options.ScenarioIndex >= 0 && Session.Options.ScenarioIndex < Session.Scenarios.Count() && Session.Scenarios[Session.Options.ScenarioIndex] != NULL) {\n\t\t\tMultiMission * multi = Session.Scenarios[Session.Options.ScenarioIndex];",
+   "why": "Wave 35: guard Start_Scenario against out-of-range/NULL Session.Scenarios[ScenarioIndex] (fixes fault=0x1a0 crash on direct skirmish fast-path)."
   }
  ]
 }
