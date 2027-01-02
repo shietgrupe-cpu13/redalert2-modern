@@ -188,7 +188,7 @@ jobs:
   # The APK around the native library: SDL3's activity (from the SDL source tree) and libmain.so.
   apk:
     needs: arm64
-    if: github.ref == 'refs/heads/android-port' || github.ref == 'refs/heads/android-upstream-next'
+    if: github.ref == 'refs/heads/android-port' || github.ref == 'refs/heads/android-upstream-next' || (github.event_name == 'workflow_dispatch' && inputs.build_ares_apk != true)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
