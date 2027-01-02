@@ -66,8 +66,8 @@ public class LauncherActivity extends Activity {
     private static final String[][] CHOICES = {
         {"perflog", "Performance stats", "off|on", "Off|On",
          "The three-finger overlay and its log line: FPS, game ticks, stage times. Off: no per-frame measurement."},
-        {"twofinger", "Two-finger tap", "rightclick|none", "Right click|Nothing",
-         "Two fingers tapped together: a right click (cancel, deselect) or nothing."},
+        {"twofinger", "Two-finger tap", "rightclick|none", "Right click|Nothing (faster taps)",
+         "Right click keeps a 100 ms window to recognize a two-finger tap. Nothing sends single-finger commands as soon as you lift."},
         {"holdms", "Long-press time", "450|350|600", "450 ms|350 ms|600 ms",
          "How long a still finger takes to be a held tap or start a selection box."},
         {"doubletapms", "Double-tap time", "500|300|700", "500 ms|300 ms|700 ms",

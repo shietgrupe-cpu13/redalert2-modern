@@ -39,6 +39,7 @@ bool ra2_host_touch_controls();
 void ra2_host_set_touch_hold(int ms);
 void ra2_host_set_touch_slop(int pixels);
 void ra2_host_set_touch_pan_speed(int percent);
+void ra2_host_set_touch_twofinger(bool on);
 void ra2_host_set_touch_oneshot(bool on);
 
 // The host's fullscreen shortcut (host.cpp): Alt+Return on Windows, the Command key's on the Mac.
@@ -102,6 +103,10 @@ const std::vector<Row> &rows()
         // the original's events. The Enhanced preset leaves it alone (a change of habit, not a look).
         {"controls", "Controls", "Modern: left click selects, right click orders, right drag scrolls.",
          {"classic", "modern", "mobile", "hybrid"}, {"Classic", "Modern", "Mobile", "Hybrid"}, true},
+        // This is also the Android launcher choice. Right click needs a brief recognition window;
+        // Nothing makes single-finger unit commands fire as soon as the finger lifts.
+        {"twofinger", "Two-finger tap", "Right click: wait briefly for a second finger. Nothing: send commands as soon as you lift.",
+         {"rightclick", "none"}, {"Right click", "Nothing (faster taps)"}, true},
         // Android launcher profiles use the same persisted enhancement keys. These settings feed
         // the shared RA2/YR native input glue (controls_native.inc / yr_enhancements.cpp).
         {"tapagain", "Tap again to deploy", "A second tap on a selected unit deploys or undeploys it.",
@@ -258,6 +263,7 @@ void apply()
     ra2_host_set_touch_hold(atoi(current["holdms"].c_str()));
     ra2_host_set_touch_slop(atoi(current["touchslop"].c_str()));
     ra2_host_set_touch_pan_speed(atoi(current["camspeed"].c_str()));
+    ra2_host_set_touch_twofinger(current["twofinger"] != "none");
     ra2_host_set_touch_oneshot(current["oneshot"] == "on");
 }
 
@@ -295,6 +301,7 @@ void load()
     fprintf(stderr, "enhancements: touch settings: one-shot orders %s, clear selection after order %s, long press %s ms, gesture sensitivity %s px, camera speed %s%%\n",
             current["oneshot"].c_str(), current["tapclear"].c_str(), current["holdms"].c_str(),
             current["touchslop"].c_str(), current["camspeed"].c_str());
+    fprintf(stderr, "enhancements: two-finger tap %s\n", current["twofinger"] == "none" ? "off (immediate single taps)" : "right click");
     fprintf(stderr, "enhancements: bug fixes %s\n", current["bugfixes"].c_str());
 }
 
@@ -305,7 +312,7 @@ bool automatic(const Row &r) { return std::string(r.key) == "fullscreen" && ra2_
 bool touch_only(const Row &r)
 {
     std::string key = r.key;
-    return key == "tapclear" || key == "holdms" || key == "touchslop" || key == "camspeed" ||
+    return key == "tapclear" || key == "holdms" || key == "touchslop" || key == "camspeed" || key == "twofinger" ||
            key == "oneshot" || key == "tapagain" || key == "doubletap" || key == "doubletapms";
 }
 // The rows the page shows, in order (the page's row i is shown()[i]; the Mod row follows them).
@@ -917,6 +924,7 @@ static void ra2_enh_accept_page(void)
     fprintf(stderr, "enhancements: touch settings: accepted one-shot orders %s, clear selection after order %s, long press %s ms, gesture sensitivity %s px, camera speed %s%%\n",
             current["oneshot"].c_str(), current["tapclear"].c_str(), current["holdms"].c_str(),
             current["touchslop"].c_str(), current["camspeed"].c_str());
+    fprintf(stderr, "enhancements: two-finger tap %s\n", current["twofinger"] == "none" ? "off (immediate single taps)" : "right click");
     if (mod_row() && mods_host.apply) {
         std::vector<modsettings::Mod> edited;
         for (const modsettings::Mod &m : mods_edit) if (!m.modes.empty()) edited.push_back(m);

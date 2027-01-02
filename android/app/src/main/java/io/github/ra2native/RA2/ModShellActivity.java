@@ -2312,7 +2312,12 @@ public class ModShellActivity extends Activity {
                     new Thread(() -> {
                         String h = ModShellConfig.computeContentChecksum(cfg.modDir, hashMap, salt);
                         mainHandler.post(() -> {
-                            if (lanManager != null) lanManager.sendMyHash(h);
+                            // Map changes can start another hash while this one is still running.
+                            // Never let an older worker overwrite the fingerprint for the current map.
+                            if (lanManager != null && hashMap != null
+                                    && ModShellConfig.isSameMapKey(hashMap.key, lanSettings.mapKey)) {
+                                lanManager.sendMyHash(h);
+                            }
                         });
                     }, "LanHashGuest").start();
                 }
@@ -4052,7 +4057,7 @@ public class ModShellActivity extends Activity {
         Spinner spCam = addLabeledSpinner(rightList, "Camera Speed",
                 Arrays.asList("50%", "100%", "150%", "200%"), camIdx);
         Spinner spTwo = addLabeledSpinner(rightList, "Two-Finger Tap",
-                Arrays.asList("Right Click", "Nothing"),
+                Arrays.asList("Right Click", "Nothing (Faster Taps)"),
                 "none".equals(settings.get("enh_twofinger")) ? 1 : 0);
         List<String> holdVals = Arrays.asList("450", "350", "600");
         int holdIdx = Math.max(0, holdVals.indexOf(settings.getOrDefault("enh_holdms", "450")));

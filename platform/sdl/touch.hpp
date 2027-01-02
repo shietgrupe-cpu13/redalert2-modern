@@ -36,6 +36,9 @@ struct Output {
 // host's Zoom gestures, in play): it zooms only, never pans or clicks. Each finger's window point
 // (points) is given beside its game pixel so the span does not follow the zoom it makes.
 void set_pinch(bool on);
+// Two-finger tap is a right click. Turning it off sends a one-finger tap immediately
+// instead of holding it for the two-finger recognition window.
+void set_two_finger_tap(bool on);
 // The hold's time (Enhancements > Long press time; 400 ms by default): a finger held still this
 // long is a hold (the selection box after a drag, a right click when released, a cameo's right click).
 void set_hold_ms(int ms);

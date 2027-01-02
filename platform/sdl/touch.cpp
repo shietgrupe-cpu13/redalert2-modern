@@ -80,6 +80,7 @@ float team_x = 0, team_y = 0;
 // (issue 15: the two-finger tap not recognised reliably). A deliberate pinch moves far more.
 constexpr float kPinchPoints = 24.0f, kPinchShare = 0.10f;
 bool pinch_on = false;
+bool two_finger_tap_on = true;
 float next_wx = 0, next_wy = 0;
 float w1x = 0, w1y = 0, w2x = 0, w2y = 0, span0 = 0, span_last = 0;
 float span() { return hypotf(w2x - w1x, w2y - w1y); }
@@ -228,6 +229,7 @@ void set_screen(int width, int height, int sidebar)
 }
 
 void set_menu(bool on) { menu_mode = on; }
+void set_two_finger_tap(bool on) { two_finger_tap_on = on; }
 void set_generation(uint64_t generation, uint64_t now_ms)
 {
     if (generation == current_generation) return;
@@ -569,6 +571,19 @@ void finger_up(uint64_t id, float x, float y, uint64_t ms, Output const &out)
     switch (state) {
     case State::pending:
         if (id == first_id) {
+            if (!two_finger_tap_on) {
+                fprintf(stderr, "touch: tap (immediate; two-finger tap off)\n");
+                float tx = x0, ty = y0;
+                if (out.snap) out.snap(&tx, &ty);
+                click(out, 0, tx, ty, ms);
+                if (!menu_mode && !over_sidebar(x0)) {
+                    last_battle_tap_ms = ms;
+                    last_battle_tap_x = x0;
+                    last_battle_tap_y = y0;
+                }
+                state = State::idle;
+                break;
+            }
             // tap: left click where the finger came down, after kTapWaitMs (tick) unless a
             // second finger lands first
             state = State::tap_wait;
@@ -582,9 +597,9 @@ void finger_up(uint64_t id, float x, float y, uint64_t ms, Output const &out)
         if (fingers == 0) {
             bool ok = !moved_two && ms - down_ms < kTwoLiftMs;
             fprintf(stderr, "touch: two-finger tap %s (second +%llu ms, lifted %llu ms after the first touch%s)\n",
-                    ok ? "right click" : "dropped", (unsigned long long)(second_ms - down_ms),
+                    !ok ? "dropped" : two_finger_tap_on ? "right click" : "ignored (setting off)", (unsigned long long)(second_ms - down_ms),
                     (unsigned long long)(ms - down_ms), moved_two ? ", moved" : "");
-            if (ok) click(out, 1, x0, y0, ms);
+            if (ok && two_finger_tap_on) click(out, 1, x0, y0, ms);
             state = State::idle;
         }
         break;
@@ -603,8 +618,13 @@ void finger_up(uint64_t id, float x, float y, uint64_t ms, Output const &out)
     case State::armed:
         if (id == first_id) {
             if (hold_contradicted(ms, "lift")) {
-                state = State::tap_wait;   // a tap after all
-                up_ms = ms;
+                if (two_finger_tap_on) {
+                    state = State::tap_wait;   // a tap after all
+                    up_ms = ms;
+                } else {
+                    click(out, 0, x0, y0, ms);
+                    state = State::idle;
+                }
                 break;
             }
             fprintf(stderr, "touch: hold released: right click (held %llu ms)\n", (unsigned long long)(ms - down_ms));

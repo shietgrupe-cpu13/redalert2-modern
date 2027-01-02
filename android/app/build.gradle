@@ -55,8 +55,8 @@ android {
         applicationId 'io.github.ra2native.RA2'
         minSdk 24
         targetSdk 35
-        versionCode 56
-        versionName '0.1.11-android B56'
+        versionCode 57
+        versionName '0.1.11-android B57'
         manifestPlaceholders = [appLabel: 'RA2 Native']
         // The native capability descriptor's Java face (NativeCapabilities.java):
         // the same `withAres` input that passes RA2_YR_EXTENSION to CMake.

@@ -1876,6 +1876,12 @@ final class ModShellConfig {
         return computeContentChecksum(modDir, map, "");
     }
 
+    /** True only while an asynchronous lobby fingerprint still belongs to the selected map. */
+    static boolean isSameMapKey(String first, String second) {
+        return first != null && !first.isEmpty() && second != null && !second.isEmpty()
+                && first.equalsIgnoreCase(second);
+    }
+
     static String computeContentChecksum(File modDir, MapEntry map, String extraSalt) {
         final MessageDigest digest;
         try {

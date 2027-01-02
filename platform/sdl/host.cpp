@@ -5258,6 +5258,7 @@ bool ra2_host_touch_controls() { return touch_ui || SDL_HasScreenKeyboardSupport
 void ra2_host_set_touch_hold(int ms) { touch::set_hold_ms(ms); }
 void ra2_host_set_touch_slop(int pixels) { touch::set_slop(pixels); }
 void ra2_host_set_touch_pan_speed(int percent) { touch::set_pan_speed(percent); }
+void ra2_host_set_touch_twofinger(bool on) { touch::set_two_finger_tap(on); }
 // Enhancements > One-shot orders (enhancements.cpp apply): Fire, Move and A-Move off after one touch
 // on the map (release_modes); Add stays on either way.
 void ra2_host_set_touch_oneshot(bool on)

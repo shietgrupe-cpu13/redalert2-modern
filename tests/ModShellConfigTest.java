@@ -392,6 +392,10 @@ public final class ModShellConfigTest {
             String chkSaltB = ModShellConfig.computeContentChecksum(tmp, cfg.maps.get(0), "phobos=0,ares=1");
             check(chk1.length() == 64 && chk1.equals(chk2), "computeContentChecksum deterministic SHA-256: " + chk1);
             check(!chkSaltA.equals(chkSaltB), "computeContentChecksum extraSalt changes hash");
+            check(ModShellConfig.isSameMapKey("BattlebaseHexis", "battlebasehexis"),
+                    "map key check is case-insensitive");
+            check(!ModShellConfig.isSameMapKey("old-map", "new-map"), "map key check rejects stale result");
+            check(!ModShellConfig.isSameMapKey("old-map", ""), "map key check rejects cleared selection");
             writeText(new File(tmp, "INI/Game Options/MultiEng.ini"), "[General]\nMultiEngineer=yes\n");
             check(!chk1.equals(ModShellConfig.computeContentChecksum(tmp, cfg.maps.get(0))),
                     "checksum must include GameOptions CustomIniPath files");
