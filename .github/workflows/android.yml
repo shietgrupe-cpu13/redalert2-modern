@@ -398,7 +398,7 @@ jobs:
           fi
           echo "APK delivered privately: $name ($actual)"
       - name: Stage the Phobos-only integration APK
-        if: github.ref == 'refs/heads/android-upstream-next'
+        if: github.ref == 'refs/heads/android-upstream-next' || github.event_name == 'workflow_dispatch'
         run: |
           set -euo pipefail
           apk=$(find android/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
@@ -416,7 +416,7 @@ jobs:
             echo "sha256 $(sha256sum "$RUNNER_TEMP/$name" | cut -d' ' -f1)"
           } > "$RUNNER_TEMP/$name.manifest.txt"
       - name: Upload the Phobos-only integration APK artifact
-        if: github.ref == 'refs/heads/android-upstream-next'
+        if: github.ref == 'refs/heads/android-upstream-next' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: RA2Native-phobos-candidate-${{ github.sha }}
